@@ -531,6 +531,109 @@ class KoboReadingStateServiceTest {
         assertEquals(timestamp, saved.getLastModifiedString());
     }
 
+    private KoboReadingStateEntity stubExistingKoboState(String entitlementId, int percent, String timestamp) {
+        KoboReadingState existingState = KoboReadingState.builder()
+                .entitlementId(entitlementId)
+                .created(timestamp)
+                .lastModified(timestamp)
+                .currentBookmark(KoboReadingState.CurrentBookmark.builder()
+                        .lastModified(timestamp).progressPercent(percent).build())
+                .priorityTimestamp(timestamp)
+                .build();
+        KoboReadingStateEntity existingEntity = new KoboReadingStateEntity();
+        existingEntity.setEntitlementId(entitlementId);
+        existingEntity.setUserId(1L);
+        when(mapper.toDto(existingEntity)).thenReturn(existingState);
+        when(repository.findByEntitlementIdAndUserId(entitlementId, 1L)).thenReturn(Optional.of(existingEntity));
+        when(repository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+        return existingEntity;
+    }
+
+    private KoboReadingState incomingAtPercent(String entitlementId, int percent, KoboReadStatus status, String timestamp) {
+        return KoboReadingState.builder()
+                .entitlementId(entitlementId)
+                .lastModified(timestamp)
+                .statusInfo(KoboReadingState.StatusInfo.builder().lastModified(timestamp).status(status).build())
+                .currentBookmark(KoboReadingState.CurrentBookmark.builder()
+                        .lastModified(timestamp).progressPercent(percent).build())
+                .build();
+    }
+
+    @Test
+    @DisplayName("Reset guard: a newer 0% bookmark does not wipe saved progress")
+    void testSaveReadingState_resetGuardKeepsSavedBookmark() throws Exception {
+        stubExistingKoboState("100", 40, "2025-01-01T00:00:00.0000000Z");
+
+        service.saveReadingState(List.of(
+                incomingAtPercent("100", 0, KoboReadStatus.READING, "2025-02-01T00:00:00.0000000Z")));
+
+        ArgumentCaptor<KoboReadingStateEntity> captor = ArgumentCaptor.forClass(KoboReadingStateEntity.class);
+        verify(repository).save(captor.capture());
+        KoboReadingState.CurrentBookmark saved = new ObjectMapper()
+                .readValue(captor.getValue().getCurrentBookmarkJson(), KoboReadingState.CurrentBookmark.class);
+        assertEquals(40, saved.getProgressPercent());
+    }
+
+    @Test
+    @DisplayName("Reset guard: 0% is ignored when only Trove's progress record has the position")
+    void testSaveReadingState_resetGuardUsesUserProgress() {
+        UserBookProgressEntity progress = new UserBookProgressEntity();
+        progress.setUser(testUserEntity);
+        progress.setBook(testBook);
+        progress.setKoboProgressPercent(60f);
+        progress.setKoboProgressSentTime(Instant.parse("2025-01-01T00:00:00Z"));
+
+        when(repository.findByEntitlementIdAndUserId("100", 1L)).thenReturn(Optional.empty());
+        ArgumentCaptor<KoboReadingState> dtoCaptor = ArgumentCaptor.forClass(KoboReadingState.class);
+        KoboReadingStateEntity entity = new KoboReadingStateEntity();
+        when(mapper.toEntity(dtoCaptor.capture())).thenReturn(entity);
+        when(repository.save(any())).thenReturn(entity);
+        when(mapper.toDto(any(KoboReadingStateEntity.class)))
+                .thenAnswer(invocation -> dtoCaptor.getValue());
+        when(bookRepository.findById(100L)).thenReturn(Optional.of(testBook));
+        when(userRepository.findById(1L)).thenReturn(Optional.of(testUserEntity));
+        when(progressRepository.findByUserIdAndBookId(1L, 100L)).thenReturn(Optional.of(progress));
+        when(progressRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+
+        service.saveReadingState(List.of(
+                incomingAtPercent("100", 0, KoboReadStatus.READING, "2025-02-01T00:00:00.0000000Z")));
+
+        assertNull(dtoCaptor.getValue().getCurrentBookmark());
+        assertEquals(60f, progress.getKoboProgressPercent());
+        assertTrue(progress.getKoboProgressReceivedTime().isAfter(progress.getKoboProgressSentTime()),
+                "saved position should be queued to go back to the device");
+    }
+
+    @Test
+    @DisplayName("Reset guard: marking a book unread on the Kobo still resets it")
+    void testSaveReadingState_resetGuardHonoursMarkUnread() throws Exception {
+        stubExistingKoboState("100", 40, "2025-01-01T00:00:00.0000000Z");
+
+        service.saveReadingState(List.of(
+                incomingAtPercent("100", 0, KoboReadStatus.READY_TO_READ, "2025-02-01T00:00:00.0000000Z")));
+
+        ArgumentCaptor<KoboReadingStateEntity> captor = ArgumentCaptor.forClass(KoboReadingStateEntity.class);
+        verify(repository).save(captor.capture());
+        KoboReadingState.CurrentBookmark saved = new ObjectMapper()
+                .readValue(captor.getValue().getCurrentBookmarkJson(), KoboReadingState.CurrentBookmark.class);
+        assertEquals(0, saved.getProgressPercent());
+    }
+
+    @Test
+    @DisplayName("Reset guard: does nothing when saved progress is below the threshold")
+    void testSaveReadingState_resetGuardIgnoresSmallSavedProgress() throws Exception {
+        stubExistingKoboState("100", 3, "2025-01-01T00:00:00.0000000Z");
+
+        service.saveReadingState(List.of(
+                incomingAtPercent("100", 0, KoboReadStatus.READING, "2025-02-01T00:00:00.0000000Z")));
+
+        ArgumentCaptor<KoboReadingStateEntity> captor = ArgumentCaptor.forClass(KoboReadingStateEntity.class);
+        verify(repository).save(captor.capture());
+        KoboReadingState.CurrentBookmark saved = new ObjectMapper()
+                .readValue(captor.getValue().getCurrentBookmarkJson(), KoboReadingState.CurrentBookmark.class);
+        assertEquals(0, saved.getProgressPercent());
+    }
+
     @Test
     @DisplayName("Should delete reading state for authenticated user")
     void testDeleteReadingState() {

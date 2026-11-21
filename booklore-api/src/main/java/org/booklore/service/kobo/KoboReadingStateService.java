@@ -13,6 +13,7 @@ import org.booklore.model.entity.BookLoreUserEntity;
 import org.booklore.model.entity.KoboReadingStateEntity;
 import org.booklore.model.entity.UserBookFileProgressEntity;
 import org.booklore.model.entity.UserBookProgressEntity;
+import org.booklore.model.enums.KoboReadStatus;
 import org.booklore.model.enums.ReadStatus;
 import org.booklore.repository.*;
 import org.booklore.service.hardcover.HardcoverSyncService;
@@ -37,6 +38,10 @@ import java.util.stream.Collectors;
 public class KoboReadingStateService {
 
     private static final int STATUS_SYNC_BUFFER_SECONDS = 10;
+    // Reset guard: a position at or below this is "back at the start" ...
+    private static final int REWIND_MAX_INCOMING_PERCENT = 1;
+    // ... and is ignored when Trove already has at least this much progress for the book.
+    private static final float REWIND_MIN_KNOWN_PERCENT = 5f;
     private static final DateTimeFormatter KOBO_TIMESTAMP_FORMAT =
             DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss.SSSSSSS'Z'").withZone(ZoneOffset.UTC);
     private static final DateTimeFormatter LOCAL_TIMESTAMP_FORMAT = new DateTimeFormatterBuilder()
@@ -88,6 +93,7 @@ public class KoboReadingStateService {
                             repository.findByEntitlementIdAndUserId(entitlementId, userId);
                     log.debug("Kobo reading state lookup: entitlementId={}, foundExisting={}",
                             entitlementId, existingOpt.isPresent());
+                    dropRewindToStart(dto, entitlementId, existingOpt, userId);
                     KoboReadingStateEntity entity = existingOpt
                             .map(existing -> mergeReadingState(existing, dto))
                             .orElseGet(() -> {
@@ -121,6 +127,57 @@ public class KoboReadingStateService {
                 })
                 .map(mapper::toDto)
                 .collect(Collectors.toList());
+    }
+
+    /**
+     * A Kobo that has been reset (or reverted to older firmware) can report a book as back at
+     * the start before its first sync has restored the saved position, for example when a book
+     * is opened mid-download. Taken at face value that would wipe real progress. If the device
+     * reports 0-1% while Trove knows the book is well past that, drop the bookmark and keep the
+     * saved one. Status and statistics are still merged as usual, and an explicit "mark as
+     * unread" (ReadyToRead) is honoured. Because the save still bumps koboProgressReceivedTime,
+     * the next library sync sends the saved position back to the device.
+     */
+    private void dropRewindToStart(KoboReadingState dto, String entitlementId,
+                                   Optional<KoboReadingStateEntity> existingOpt, Long userId) {
+        KoboReadingState.CurrentBookmark incoming = dto.getCurrentBookmark();
+        if (incoming == null || incoming.getProgressPercent() == null
+                || incoming.getProgressPercent() > REWIND_MAX_INCOMING_PERCENT) {
+            return;
+        }
+        if (dto.getStatusInfo() != null && dto.getStatusInfo().getStatus() == KoboReadStatus.READY_TO_READ) {
+            return;
+        }
+
+        float known = existingOpt
+                .map(mapper::toDto)
+                .map(KoboReadingState::getCurrentBookmark)
+                .map(KoboReadingState.CurrentBookmark::getProgressPercent)
+                .map(Integer::floatValue)
+                .orElse(0f);
+        try {
+            Optional<UserBookProgressEntity> progress =
+                    progressRepository.findByUserIdAndBookId(userId, Long.parseLong(entitlementId));
+            if (progress.isPresent()) {
+                UserBookProgressEntity p = progress.get();
+                if (p.getKoboProgressPercent() != null) {
+                    known = Math.max(known, p.getKoboProgressPercent());
+                }
+                if (p.getEpubProgressPercent() != null
+                        && koboSettingsService.getCurrentUserSettings().isTwoWayProgressSync()) {
+                    known = Math.max(known, p.getEpubProgressPercent());
+                }
+            }
+        } catch (NumberFormatException ignored) {
+            // Not one of our book IDs; only the stored Kobo state counts.
+        }
+
+        if (known >= REWIND_MIN_KNOWN_PERCENT) {
+            log.info("Ignoring Kobo bookmark for entitlement {}: device reported {}% but {}% is already saved "
+                    + "(likely a reset device); the saved position will be sent back on next sync",
+                    entitlementId, incoming.getProgressPercent(), known);
+            dto.setCurrentBookmark(null);
+        }
     }
 
     @Transactional
