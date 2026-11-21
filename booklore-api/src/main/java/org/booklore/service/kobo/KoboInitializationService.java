@@ -21,8 +21,6 @@ public class KoboInitializationService {
     private final KoboUrlBuilder koboUrlBuilder;
 
     public ResponseEntity<KoboResources> initialize(String token) throws JacksonException {
-        JsonNode resources;
-
         JsonNode body = null;
         try {
             var response = koboServerProxy.proxyCurrentRequest(null, false);
@@ -31,9 +29,8 @@ public class KoboInitializationService {
             log.warn("Failed to get response from Kobo /v1/initialization, fallback to noproxy", e);
         }
 
-        resources = (body != null && body.has("Resources"))
-                ? body.get("Resources")
-                : koboResourcesComponent.getResources();
+        JsonNode resources = mergeResources(koboResourcesComponent.getResources(),
+                body != null ? body.get("Resources") : null);
 
         if (resources instanceof ObjectNode objectNode) {
             UriComponentsBuilder baseBuilder = koboUrlBuilder.baseBuilder();
@@ -47,5 +44,25 @@ public class KoboInitializationService {
         return ResponseEntity.ok()
                 .header("x-kobo-apitoken", "e30=")
                 .body(new KoboResources(resources));
+    }
+
+    /**
+     * Starts from our bundled resource list and lays the Kobo store's values over it. Kobo's
+     * values win where both have a key, but a key Kobo leaves out (it has sent a cut-down list
+     * before) is still sent from our copy, so the device never loses an endpoint it needs.
+     */
+    private JsonNode mergeResources(JsonNode local, JsonNode fromKobo) {
+        if (!(local instanceof ObjectNode localObject)) {
+            return fromKobo != null ? fromKobo : local;
+        }
+        ObjectNode merged = localObject.deepCopy();
+        if (fromKobo instanceof ObjectNode koboObject) {
+            koboObject.properties().forEach(entry -> {
+                if (!entry.getValue().isNull()) {
+                    merged.set(entry.getKey(), entry.getValue());
+                }
+            });
+        }
+        return merged;
     }
 }

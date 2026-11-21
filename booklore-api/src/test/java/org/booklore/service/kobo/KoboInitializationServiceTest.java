@@ -109,6 +109,40 @@ class KoboInitializationServiceTest {
     }
 
     @Nested
+    @DisplayName("Merging local and Kobo Resources")
+    class MergeResources {
+
+        @Test
+        @DisplayName("Should keep local endpoints that Kobo's response leaves out")
+        void initialize_fillsKeysMissingFromKobo() throws Exception {
+            ObjectNode local = objectMapper.createObjectNode();
+            local.put("library_metadata", "https://storeapi.kobo.com/v1/library/{Ids}/metadata");
+            local.put("reading_state", "https://storeapi.kobo.com/v1/library/{Ids}/state");
+            local.put("library_book", "https://storeapi.kobo.com/v1/user/library/books/{LibraryItemId}");
+            local.put("api_endpoint", "https://storeapi.kobo.com");
+            when(koboResourcesComponent.getResources()).thenReturn(local);
+
+            ObjectNode kobo = objectMapper.createObjectNode();
+            kobo.put("api_endpoint", "https://storeapi2.kobo.com");
+            kobo.putNull("reading_state");
+            kobo.put("new_v6_key", "https://storeapi.kobo.com/v1/new");
+            ObjectNode body = objectMapper.createObjectNode();
+            body.set("Resources", kobo);
+            when(koboServerProxy.proxyCurrentRequest(null, false)).thenReturn(ResponseEntity.ok(body));
+
+            JsonNode result = service.initialize("test-token").getBody().getResources();
+
+            assertEquals("https://storeapi2.kobo.com", result.get("api_endpoint").asText());
+            assertEquals("https://storeapi.kobo.com/v1/library/{Ids}/state", result.get("reading_state").asText());
+            assertEquals("https://storeapi.kobo.com/v1/library/{Ids}/metadata", result.get("library_metadata").asText());
+            assertEquals("https://storeapi.kobo.com/v1/user/library/books/{LibraryItemId}", result.get("library_book").asText());
+            assertEquals("https://storeapi.kobo.com/v1/new", result.get("new_v6_key").asText());
+            assertEquals("http://localhost:8080/kobo/test-token/v1/library/sync", result.get("library_sync").asText());
+            assertFalse(local.has("new_v6_key"), "bundled resources must not be mutated");
+        }
+    }
+
+    @Nested
     @DisplayName("When Kobo proxy fails or returns no Resources")
     class WithoutProxyResources {
 
