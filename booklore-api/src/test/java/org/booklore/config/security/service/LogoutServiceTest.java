@@ -92,13 +92,13 @@ class LogoutServiceTest {
         var tokenEntity = new RefreshTokenEntity();
         tokenEntity.setUser(user);
 
-        when(refreshTokenRepository.findByToken("valid-token")).thenReturn(Optional.of(tokenEntity));
+        when(refreshTokenRepository.findByRawToken("valid-token")).thenReturn(Optional.of(tokenEntity));
         when(refreshTokenRepository.findAllByUserAndRevokedFalse(user)).thenReturn(List.of());
 
         LogoutResponse response = logoutService.logout(null, "valid-token", null);
 
         assertThat(response.logoutUrl()).isNull();
-        verify(refreshTokenRepository).findByToken("valid-token");
+        verify(refreshTokenRepository).findByRawToken("valid-token");
     }
 
     @Test
@@ -115,7 +115,7 @@ class LogoutServiceTest {
 
     @Test
     void logout_withRefreshTokenNotFound_throwsUnauthorized() {
-        when(refreshTokenRepository.findByToken("invalid")).thenReturn(Optional.empty());
+        when(refreshTokenRepository.findByRawToken("invalid")).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> logoutService.logout(null, "invalid", null))
                 .isInstanceOf(APIException.class);

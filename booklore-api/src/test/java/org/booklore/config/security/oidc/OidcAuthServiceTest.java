@@ -339,7 +339,7 @@ class OidcAuthServiceTest {
 
         assertThatThrownBy(() -> oidcAuthService.exchangeCodeForTokens(CODE, CODE_VERIFIER, REDIRECT_URI, NONCE, mockRequest()))
                 .isInstanceOf(APIException.class)
-                .hasMessageContaining("not provisioned");
+                .hasMessageContaining("can't be linked");
     }
 
     @Test
@@ -396,6 +396,93 @@ class OidcAuthServiceTest {
         assertThatThrownBy(() -> oidcAuthService.exchangeCodeForTokens(CODE, CODE_VERIFIER, REDIRECT_URI, NONCE, mockRequest()))
                 .isInstanceOf(APIException.class)
                 .hasMessageContaining("not provisioned");
+    }
+
+    // --- account takeover by username claim ---
+
+    private void stubLoginUpToClaims(AppSettings settings, JWTClaimsSet claims, OidcClaimExtractor.OidcUserClaims userClaims) {
+        var tokenResponse = tokenResponse("access-token", "id-token");
+        when(appSettingService.getAppSettings()).thenReturn(settings);
+        when(oidcTokenClient.exchangeAuthorizationCode(CODE, CODE_VERIFIER, REDIRECT_URI, settings.getOidcProviderDetails()))
+                .thenReturn(tokenResponse);
+        when(oidcTokenValidator.validateIdToken("id-token", ISSUER_URI, CLIENT_ID, NONCE, "access-token"))
+                .thenReturn(claims);
+        when(oidcTokenClient.fetchUserInfo("access-token", ISSUER_URI)).thenReturn(Map.of());
+        when(oidcClaimExtractor.extractClaims(eq(claims), any(), eq(Map.of()))).thenReturn(userClaims);
+    }
+
+    @Test
+    void identityClaimingAnotherOidcUsersUsernameIsRefused() {
+        var settings = enabledSettings();
+        withAutoProvision(settings, true, true);
+        var claims = new JWTClaimsSet.Builder().subject("attacker-sub").build();
+        var victim = existingOidcUser("jdoe", "victim-sub");
+        stubLoginUpToClaims(settings, claims, userClaims("jdoe", "attacker-sub"));
+        when(userRepository.findByOidcIssuerAndOidcSubject(ISSUER_URI, "attacker-sub")).thenReturn(Optional.empty());
+        when(userRepository.findByUsername("jdoe")).thenReturn(Optional.of(victim));
+
+        assertThatThrownBy(() -> oidcAuthService.exchangeCodeForTokens(CODE, CODE_VERIFIER, REDIRECT_URI, NONCE, mockRequest()))
+                .isInstanceOf(APIException.class)
+                .hasMessageContaining("can't be linked");
+        verify(authenticationService, never()).loginUser(any(BookLoreUserEntity.class));
+        verify(authenticationService, never()).loginUser(any(BookLoreUserEntity.class), any());
+        assertThat(victim.getOidcSubject()).isEqualTo("victim-sub");
+    }
+
+    @Test
+    void identityClaimingTheLocalAdminsUsernameIsRefused_evenWithLinkingOffAndAutoProvisioningOn() {
+        var settings = enabledSettings();
+        withAutoProvision(settings, true, false);
+        var claims = new JWTClaimsSet.Builder().subject("attacker-sub").build();
+        var admin = BookLoreUserEntity.builder()
+                .id(1L).username("admin").email("admin@example.com").name("Admin")
+                .provisioningMethod(ProvisioningMethod.LOCAL).build();
+        stubLoginUpToClaims(settings, claims, userClaims("admin", "attacker-sub"));
+        when(userRepository.findByOidcIssuerAndOidcSubject(ISSUER_URI, "attacker-sub")).thenReturn(Optional.empty());
+        when(userRepository.findByUsername("admin")).thenReturn(Optional.of(admin));
+
+        assertThatThrownBy(() -> oidcAuthService.exchangeCodeForTokens(CODE, CODE_VERIFIER, REDIRECT_URI, NONCE, mockRequest()))
+                .isInstanceOf(APIException.class)
+                .hasMessageContaining("can't be linked");
+        verify(authenticationService, never()).loginUser(any(BookLoreUserEntity.class));
+        verify(userProvisioningService, never()).provisionOidcUser(any(), any(), any(), any(), any(), any(), any());
+        assertThat(admin.getProvisioningMethod()).isEqualTo(ProvisioningMethod.LOCAL);
+    }
+
+    @Test
+    void localAccountIsNotLinkedOnAnUnverifiedEmail() {
+        var settings = enabledSettings();
+        withAutoProvision(settings, false, true);
+        var claims = new JWTClaimsSet.Builder().subject("sub-123").build();
+        var local = BookLoreUserEntity.builder()
+                .id(1L).username("jdoe").email("jdoe@example.com").provisioningMethod(ProvisioningMethod.LOCAL).build();
+        var unverified = new OidcClaimExtractor.OidcUserClaims(
+                "jdoe", "jdoe@example.com", "John Doe", "sub-123", null, List.of(), false);
+        stubLoginUpToClaims(settings, claims, unverified);
+        when(userRepository.findByOidcIssuerAndOidcSubject(ISSUER_URI, "sub-123")).thenReturn(Optional.empty());
+        when(userRepository.findByUsername("jdoe")).thenReturn(Optional.of(local));
+
+        assertThatThrownBy(() -> oidcAuthService.exchangeCodeForTokens(CODE, CODE_VERIFIER, REDIRECT_URI, NONCE, mockRequest()))
+                .isInstanceOf(APIException.class)
+                .hasMessageContaining("can't be linked");
+        assertThat(local.getProvisioningMethod()).isEqualTo(ProvisioningMethod.LOCAL);
+    }
+
+    @Test
+    void canLinkRules() {
+        var claims = new OidcClaimExtractor.OidcUserClaims("jdoe", "JDoe@Example.com", null, "sub-1", null, List.of(), true);
+        var unbound = BookLoreUserEntity.builder().username("jdoe").email("jdoe@example.com").build();
+        var otherEmail = BookLoreUserEntity.builder().username("jdoe").email("someone@example.com").build();
+        var noEmail = BookLoreUserEntity.builder().username("jdoe").build();
+        var boundToOther = BookLoreUserEntity.builder().username("jdoe").email("jdoe@example.com").oidcSubject("sub-2").build();
+        var boundToSame = BookLoreUserEntity.builder().username("jdoe").oidcSubject("sub-1").build();
+
+        assertThat(OidcAuthService.canLink(unbound, claims, true)).isTrue();
+        assertThat(OidcAuthService.canLink(unbound, claims, false)).isFalse();
+        assertThat(OidcAuthService.canLink(otherEmail, claims, true)).isFalse();
+        assertThat(OidcAuthService.canLink(noEmail, claims, true)).isFalse();
+        assertThat(OidcAuthService.canLink(boundToOther, claims, true)).isFalse();
+        assertThat(OidcAuthService.canLink(boundToSame, claims, false)).isTrue();
     }
 
     // --- syncExistingUser (indirect) ---
@@ -613,7 +700,7 @@ class OidcAuthServiceTest {
     private OidcClaimExtractor.OidcUserClaims userClaims(String username, String subject) {
         return new OidcClaimExtractor.OidcUserClaims(
                 username, username + "@example.com", username.equals("jdoe") ? "John Doe" : "New User",
-                subject, null, List.of("group1")
+                subject, null, List.of("group1"), true
         );
     }
 

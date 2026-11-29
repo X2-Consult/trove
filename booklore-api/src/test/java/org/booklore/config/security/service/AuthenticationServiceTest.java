@@ -236,4 +236,71 @@ class AuthenticationServiceTest {
                 .containsEntry("refreshToken", "my-refresh-token")
                 .containsEntry("isDefaultPassword", "false");
     }
+
+    @Test
+    void loginUser_oidcOnlyMode_adminWithWrongPasswordGetsTheSameAnswerAsEveryoneElse() {
+        var appSettings = new AppSettings();
+        appSettings.setOidcForceOnlyMode(true);
+        when(appSettingService.getAppSettings()).thenReturn(appSettings);
+        var permissions = UserPermissionsEntity.builder().permissionAdmin(true).build();
+        var admin = BookLoreUserEntity.builder().id(1L).username("admin").passwordHash("$2a$10$hash").permissions(permissions).build();
+        when(userRepository.findByUsername("admin")).thenReturn(Optional.of(admin));
+        when(passwordEncoder.matches("wrong", "$2a$10$hash")).thenReturn(false);
+
+        var request = new UserLoginRequest();
+        request.setUsername("admin");
+        request.setPassword("wrong");
+
+        // Same as a non-admin or unknown user, so the response doesn't reveal who the admins are.
+        assertThatThrownBy(() -> authenticationService.loginUser(request))
+                .isInstanceOf(APIException.class)
+                .hasMessageContaining("Local login is disabled");
+        verify(authRateLimitService).recordFailedLogin(AuthRateLimitService.Realm.LOGIN, "127.0.0.1", "admin");
+    }
+
+    @Test
+    void loginUser_storesOnlyTheRefreshTokensHash() {
+        var user = BookLoreUserEntity.builder().id(6L).username("testuser").build();
+        when(jwtUtils.generateAccessToken(user)).thenReturn("access-token");
+        when(jwtUtils.generateRefreshToken(user)).thenReturn("refresh-token");
+        when(refreshTokenRepository.save(any(RefreshTokenEntity.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        var response = authenticationService.loginUser(user, null);
+
+        verify(refreshTokenRepository).save(refreshTokenCaptor.capture());
+        assertThat(refreshTokenCaptor.getValue().getToken())
+                .isEqualTo(org.booklore.config.security.RefreshTokenHashes.hash("refresh-token"))
+                .isNotEqualTo("refresh-token");
+        assertThat(response.getBody()).containsEntry("refreshToken", "refresh-token");
+    }
+
+    @Test
+    void refreshToken_aTokenAlreadyClaimedByAConcurrentRefreshIsRefused() {
+        var user = BookLoreUserEntity.builder().id(8L).username("testuser").build();
+        var stored = RefreshTokenEntity.builder().id(30L).user(user).token("hash")
+                .expiryDate(Instant.now().plus(Duration.ofDays(1))).revoked(false).build();
+        when(refreshTokenRepository.findByRawToken("raw-refresh")).thenReturn(Optional.of(stored));
+        when(jwtUtils.validateToken("raw-refresh")).thenReturn(true);
+        when(refreshTokenRepository.revokeIfActive(any(), any())).thenReturn(0);
+
+        assertThatThrownBy(() -> authenticationService.refreshToken("raw-refresh"))
+                .isInstanceOf(APIException.class);
+        verify(jwtUtils, org.mockito.Mockito.never()).generateAccessToken(any());
+    }
+
+    @Test
+    void refreshToken_issuesANewPairOnceClaimed() {
+        var user = BookLoreUserEntity.builder().id(9L).username("testuser").build();
+        var stored = RefreshTokenEntity.builder().id(31L).user(user).token("hash")
+                .expiryDate(Instant.now().plus(Duration.ofDays(1))).revoked(false).build();
+        when(refreshTokenRepository.findByRawToken("raw-refresh")).thenReturn(Optional.of(stored));
+        when(jwtUtils.validateToken("raw-refresh")).thenReturn(true);
+        when(refreshTokenRepository.revokeIfActive(any(), any())).thenReturn(1);
+        when(jwtUtils.generateAccessToken(user)).thenReturn("new-access");
+        when(jwtUtils.generateRefreshToken(user)).thenReturn("new-refresh");
+
+        var response = authenticationService.refreshToken("raw-refresh");
+
+        assertThat(response.getBody()).containsEntry("accessToken", "new-access").containsEntry("refreshToken", "new-refresh");
+    }
 }

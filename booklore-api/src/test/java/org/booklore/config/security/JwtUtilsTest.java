@@ -124,4 +124,29 @@ class JwtUtilsTest {
         assertThat(jwtUtils.validateMediaToken(jwtUtils.generateRefreshToken(user))).isFalse();
         assertThat(jwtUtils.extractUserId(media)).isEqualTo(7L);
     }
+
+    @Test
+    void tokenFromBeforeAPasswordChangeIsRefused() {
+        String token = jwtUtils.generateAccessToken(user);
+        var changed = BookLoreUserEntity.builder().id(7L).username("reader")
+                .credentialsChangedAt(Instant.now().plusSeconds(5)).build();
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> jwtUtils.requireIssuedAfterCredentialChange(token, changed))
+                .isInstanceOf(io.jsonwebtoken.JwtException.class);
+    }
+
+    @Test
+    void tokenIssuedAfterAPasswordChangeIsAccepted_includingInTheSameSecond() {
+        var changed = BookLoreUserEntity.builder().id(7L).username("reader")
+                .credentialsChangedAt(Instant.now()).build();
+        String token = jwtUtils.generateAccessToken(changed);
+
+        jwtUtils.requireIssuedAfterCredentialChange(token, changed);
+        jwtUtils.requireIssuedAfterCredentialChange(jwtUtils.generateMediaToken(changed), changed);
+    }
+
+    @Test
+    void neverChangedPasswordRefusesNothing() {
+        jwtUtils.requireIssuedAfterCredentialChange(jwtUtils.generateAccessToken(user), user);
+    }
 }

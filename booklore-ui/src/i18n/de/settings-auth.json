@@ -57,8 +57,8 @@
         "defaultLibraryAccess": "Standard-Bibliothekszugriff",
         "selectLibraries": "Bibliotheken auswählen, auf die neue Benutzer zugreifen können",
         "linkLocalLabel": "Bestehende lokale Konten verknüpfen",
-        "linkLocalDesc": "Wenn diese Option aktiviert ist, werden lokal erstellte Benutzer bei der ersten OIDC-Anmeldung automatisch mit ihrer OIDC-Identität verknüpft, sofern die Benutzernamen übereinstimmen. Wenn diese Option deaktiviert ist, können nur Benutzer, die ursprünglich über OIDC erstellt wurden, anhand ihres Benutzernamens abgeglichen werden.",
-        "linkLocalWarning": "Bitte erwägen Sie, diese Option zu deaktivieren, nachdem sich alle bestehenden Benutzer mindestens einmal über OIDC angemeldet haben. Wenn Sie diese Option aktiviert lassen, kann jeder mit einem übereinstimmenden Benutzernamen in Ihrem OIDC-Anbieter ein lokales Konto übernehmen."
+        "linkLocalDesc": "Wenn diese Option aktiviert ist, wird ein bestehendes lokales Konto bei der ersten OIDC-Anmeldung mit der OIDC-Identität verknüpft, sofern die Benutzernamen übereinstimmen und die E-Mail-Adresse des Kontos mit der von Ihrem OIDC-Anbieter bestätigten E-Mail-Adresse übereinstimmt. Bereits mit einer OIDC-Identität verknüpfte Konten können nur von dieser Identität verwendet werden.",
+        "linkLocalWarning": "Geben Sie jedem lokalen Konto vor dem Aktivieren dieselbe E-Mail-Adresse wie seinem OIDC-Konto. Ohne bestätigte übereinstimmende E-Mail-Adresse wird das Konto nicht verknüpft und die Anmeldung abgelehnt."
     },
     "perms": {
         "uploadBooks": "Bücher hochladen",

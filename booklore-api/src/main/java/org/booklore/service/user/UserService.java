@@ -14,13 +14,19 @@ import org.booklore.model.entity.BookLoreUserEntity;
 import org.booklore.model.entity.LibraryEntity;
 import org.booklore.model.entity.UserSettingEntity;
 import org.booklore.model.enums.UserPermission;
+import org.booklore.config.security.service.AuthRateLimitService;
 import org.booklore.repository.LibraryRepository;
+import org.booklore.repository.RefreshTokenRepository;
+import org.booklore.util.RequestUtils;
 import org.booklore.repository.UserRepository;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.ObjectMapper;
 
+import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.stream.Collectors;
 import org.booklore.model.enums.AuditAction;
 import org.booklore.service.audit.AuditService;
@@ -36,6 +42,8 @@ public class UserService {
     private final ObjectMapper objectMapper;
     private final BookLoreUserTransformer bookLoreUserTransformer;
     private final AuditService auditService;
+    private final RefreshTokenRepository refreshTokenRepository;
+    private final AuthRateLimitService authRateLimitService;
 
     public List<BookLoreUser> getBookLoreUsers() {
         return userRepository.findAll()
@@ -88,7 +96,13 @@ public class UserService {
         return authenticationService.getAuthenticatedUser();
     }
 
-    public void changePassword(ChangePasswordRequest changePasswordRequest) {
+    /**
+     * Changes the signed-in user's password and ends every other session: their refresh tokens are
+     * revoked and access tokens issued before now are refused. Returns a new token pair for the
+     * session that made the change, so it stays signed in.
+     */
+    @Transactional
+    public Map<String, String> changePassword(ChangePasswordRequest changePasswordRequest) {
         BookLoreUser bookLoreUser = authenticationService.getAuthenticatedUser();
 
         BookLoreUserEntity bookLoreUserEntity = userRepository.findById(bookLoreUser.getId())
@@ -98,7 +112,12 @@ public class UserService {
             throw ApiError.DEMO_USER_PASSWORD_CHANGE_NOT_ALLOWED.createException();
         }
 
+        // Counted with sign-in failures: a stolen session mustn't be a way round the login rate limit
+        // for guessing the account's password.
+        String ip = RequestUtils.getCurrentRequest().getRemoteAddr();
+        authRateLimitService.checkLoginRateLimit(AuthRateLimitService.Realm.LOGIN, ip, bookLoreUserEntity.getUsername());
         if (!passwordEncoder.matches(changePasswordRequest.getCurrentPassword(), bookLoreUserEntity.getPasswordHash())) {
+            authRateLimitService.recordFailedLogin(AuthRateLimitService.Realm.LOGIN, ip, bookLoreUserEntity.getUsername());
             throw ApiError.PASSWORD_INCORRECT.createException();
         }
 
@@ -112,18 +131,29 @@ public class UserService {
 
         bookLoreUserEntity.setDefaultPassword(false);
         bookLoreUserEntity.setPasswordHash(passwordEncoder.encode(changePasswordRequest.getNewPassword()));
+        revokeSessions(bookLoreUserEntity);
         userRepository.save(bookLoreUserEntity);
         auditService.log(AuditAction.PASSWORD_CHANGED, "User", bookLoreUser.getId(), "Password changed by user: " + bookLoreUser.getUsername());
+        return authenticationService.issueTokens(bookLoreUserEntity, null);
     }
 
+    /** An admin setting someone's password; every session of theirs ends, as with a self-service change. */
+    @Transactional
     public void changeUserPassword(ChangeUserPasswordRequest request) {
         BookLoreUserEntity userEntity = userRepository.findById(request.getUserId()).orElseThrow(() -> ApiError.USER_NOT_FOUND.createException(request.getUserId()));
         if (!meetsMinimumPasswordRequirements(request.getNewPassword())) {
             throw ApiError.PASSWORD_TOO_SHORT.createException();
         }
         userEntity.setPasswordHash(passwordEncoder.encode(request.getNewPassword()));
+        revokeSessions(userEntity);
         userRepository.save(userEntity);
         auditService.log(AuditAction.PASSWORD_CHANGED, "User", request.getUserId(), "Password changed for user: " + userEntity.getUsername());
+    }
+
+    private void revokeSessions(BookLoreUserEntity user) {
+        Instant now = Instant.now();
+        user.setCredentialsChangedAt(now);
+        refreshTokenRepository.revokeAllForUser(user.getId(), now);
     }
 
     public void updateUserSetting(Long userId, UpdateUserSettingRequest request) {

@@ -20,7 +20,10 @@ public class OidcClaimExtractor {
             String name,
             String subject,
             String pictureUrl,
-            List<String> groups
+            List<String> groups,
+            // The provider vouches that the user controls the email: the only claim safe to tie an
+            // existing account to, since a username claim is often one the user picks themselves.
+            boolean emailVerified
     ) {}
 
     public OidcUserClaims extractClaims(JWTClaimsSet claims, OidcProviderDetails.ClaimMapping mapping, Map<String, Object> userInfo) {
@@ -31,11 +34,19 @@ public class OidcClaimExtractor {
         String pictureUrl = getStringClaim(claims, userInfo, null, "picture");
         List<String> groups = getListClaim(claims, userInfo, mapping.getGroups(), "groups");
 
+        boolean emailVerified = isTrue(claims.getClaim("email_verified"))
+                || (userInfo != null && isTrue(userInfo.get("email_verified")));
+
         if (username == null || username.isBlank()) {
             username = email != null ? email : subject;
         }
 
-        return new OidcUserClaims(username, email, name, subject, pictureUrl, groups);
+        return new OidcUserClaims(username, email, name, subject, pictureUrl, groups, emailVerified);
+    }
+
+    // Most providers send a JSON boolean; some (AWS Cognito among them) send the string "true".
+    private static boolean isTrue(Object value) {
+        return Boolean.TRUE.equals(value) || (value instanceof String s && "true".equalsIgnoreCase(s));
     }
 
     private List<String> getListClaim(JWTClaimsSet claims, Map<String, Object> userInfo, String primaryClaim, String fallbackClaim) {

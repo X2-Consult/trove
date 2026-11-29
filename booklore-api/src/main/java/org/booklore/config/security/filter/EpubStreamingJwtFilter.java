@@ -70,7 +70,7 @@ public class EpubStreamingJwtFilter extends OncePerRequestFilter {
                 return;
             }
         } catch (Exception ex) {
-            response.sendError(HttpServletResponse.SC_UNAUTHORIZED, "Authentication failed: " + ex.getMessage());
+            response.sendError(HttpServletResponse.SC_UNAUTHORIZED, "Authentication failed");
             return;
         }
 
@@ -86,6 +86,7 @@ public class EpubStreamingJwtFilter extends OncePerRequestFilter {
         Long userId = jwtUtils.extractUserId(token);
         BookLoreUserEntity entity = userRepository.findById(userId)
                 .orElseThrow(() -> new UsernameNotFoundException("User not found with ID: " + userId));
+        jwtUtils.requireIssuedAfterCredentialChange(token, entity);
         BookLoreUser user = bookLoreUserTransformer.toDTO(entity);
         UsernamePasswordAuthenticationToken authentication =
                 new UsernamePasswordAuthenticationToken(user, null, null);

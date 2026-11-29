@@ -130,4 +130,32 @@ class ApiTokenAuthFilterTest {
         verify(response).sendError(eq(HttpServletResponse.SC_FORBIDDEN), any());
         verify(chain, never()).doFilter(any(), any());
     }
+
+    @Test
+    void refusesReadsOfOtherCredentials_evenWhenPercentEncoded() throws Exception {
+        String rawToken = ApiTokenService.TOKEN_PREFIX + "valid";
+        BookLoreUserEntity entity = BookLoreUserEntity.builder().id(1L).build();
+        when(apiTokenService.authenticate(rawToken)).thenReturn(Optional.of(entity));
+
+        for (String path : new String[]{"/api/v1/kobo-settings", "/api/v1/settings", "/api/v1/%73ettings",
+                "/api/v2/opds-users", "/api/v1/email/providers/3", "/api/v1/auth/remote"}) {
+            var req = new org.springframework.mock.web.MockHttpServletRequest("GET", path);
+            req.addHeader("Authorization", "Bearer " + rawToken);
+            var res = new org.springframework.mock.web.MockHttpServletResponse();
+            var chain = mock(FilterChain.class);
+
+            filter.doFilterInternal(req, res, chain);
+
+            assertThat(res.getStatus()).as(path).isEqualTo(HttpServletResponse.SC_FORBIDDEN);
+            verify(chain, never()).doFilter(any(), any());
+        }
+    }
+
+    @Test
+    void stillAllowsOrdinaryReads_withSimilarNames() throws Exception {
+        var req = new org.springframework.mock.web.MockHttpServletRequest("GET", "/api/v1/settings-something-else");
+        assertThat(ApiTokenAuthFilter.isSecretRead(req)).isFalse();
+        req = new org.springframework.mock.web.MockHttpServletRequest("GET", "/api/v1/books/5");
+        assertThat(ApiTokenAuthFilter.isSecretRead(req)).isFalse();
+    }
 }

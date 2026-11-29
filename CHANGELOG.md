@@ -5,6 +5,50 @@ the git commit history (which is the authoritative record of *exactly* what
 changed, line by line — see `git log`). This file tracks the *why* and the
 bigger picture, updated as we go.
 
+## 2026-11-30 — Sign-in security fixes
+
+### Security
+- **OIDC account takeover fixed.** Signing in with OIDC used to fall back
+  to the Trove account with the same username. The username claim
+  (`preferred_username`) is often one people can pick themselves, so anyone
+  with an account at the provider could sign in as another OIDC user or as
+  a local account, the admin included. This happened even with account
+  linking turned off, as long as auto-provisioning was on. Now an account
+  already tied to an OIDC identity only ever opens for that identity. A
+  local account is linked only when linking is enabled *and* the provider
+  has verified an email that matches the account's. Otherwise the sign-in
+  is refused.
+- **Password guessing is rate limited everywhere.** OPDS, the Komga API
+  and KOReader now share the web login's limits. They used to allow
+  unlimited attempts. Limits are counted per address and username (5),
+  per address (10) and per username from anywhere (50). A stranger can't
+  lock someone out of their own account any more, and signing in to your
+  own account no longer resets the count for guesses at someone else's.
+- **Changing a password signs out every other session.** Refresh tokens
+  are revoked, and access, image and WebSocket tokens issued earlier are
+  refused. This applies whether you change it yourself or an admin
+  changes it for you. The session that made the change gets new tokens
+  and stays signed in. Wrong current passwords count towards the login
+  limit.
+- **Refresh tokens are stored as hashes** and can only be redeemed once,
+  even by two requests racing with the same token.
+- **API tokens can't read other credentials.** They're refused on
+  settings, the Kobo, KOReader and OPDS accounts, email providers,
+  Hardcover settings, API tokens, audit logs and admin endpoints.
+- **OIDC-only mode no longer reveals which usernames are admins.** Every
+  refused password sign-in gets the same answer.
+- **Remote (forward-auth) login only trusts the proxy.** The `Remote-*`
+  headers are accepted only from `REMOTE_AUTH_TRUSTED_PROXIES`, checked
+  against the address that actually connected (a forged `X-Forwarded-For`
+  doesn't help). By default that's this machine and private networks; set
+  it to your proxy's address. Before this, anything that reached Trove
+  directly could sign in as any user by sending a header.
+- **Remote login works with ordinary header names again.** Headers were
+  looked up in a map that's case-sensitive, so a proxy sending
+  `Remote-User` (rather than `remote-user`) was ignored.
+- Error responses no longer include internal details, and the dev request
+  log masks Kobo sync tokens.
+
 ## 2026-09-13 — Renamed to Trove
 
 ### Changed

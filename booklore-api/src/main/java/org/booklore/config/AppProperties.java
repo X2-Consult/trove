@@ -5,6 +5,7 @@ import lombok.Setter;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.stereotype.Component;
 
+import java.util.ArrayList;
 import java.util.List;
 
 @Component
@@ -47,6 +48,12 @@ public class AppProperties {
         private String headerGroups;
         private String adminGroup;
         private String groupsDelimiter = "\\s+";  // Default to whitespace for backward compatibility
+        /**
+         * Addresses (single IPs or CIDR ranges) of the reverse proxies allowed to send the remote-auth
+         * headers. A remote login from any other address is refused, since anyone can set a header.
+         * Compared against the address that actually connected, not X-Forwarded-For. Empty: none.
+         */
+        private List<String> trustedProxies = new ArrayList<>();
     }
 
     /**

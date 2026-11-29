@@ -3,7 +3,7 @@ import {HttpClient} from '@angular/common/http';
 import {BehaviorSubject, Observable, throwError} from 'rxjs';
 import {API_CONFIG} from '../../../core/config/api-config';
 import {Library} from '../../book/model/library.model';
-import {catchError, distinctUntilChanged, finalize, shareReplay, tap} from 'rxjs/operators';
+import {catchError, distinctUntilChanged, finalize, map, shareReplay, tap} from 'rxjs/operators';
 import {AuthService} from '../../../shared/service/auth.service';
 import {DashboardConfig} from '../../dashboard/models/dashboard-config.model';
 
@@ -461,7 +461,15 @@ export class UserService {
       currentPassword: currentPassword,
       newPassword: newPassword
     };
-    return this.http.put<void>(`${this.userUrl}/change-password`, payload).pipe(
+    // The server signs out every other session and hands this one a new token pair; keep it, or the
+    // next request would be refused with the old token.
+    return this.http.put<{ accessToken?: string; refreshToken?: string } | null>(`${this.userUrl}/change-password`, payload).pipe(
+      tap((tokens) => {
+        if (tokens?.accessToken && tokens?.refreshToken) {
+          this.authService.saveInternalTokens(tokens.accessToken, tokens.refreshToken);
+        }
+      }),
+      map(() => undefined),
       catchError((error) => {
         const errorMessage = error?.error?.message || 'An unexpected error occurred. Please try again.';
         return throwError(() => new Error(errorMessage));

@@ -23,6 +23,11 @@ app:
     header-groups: ${REMOTE_AUTH_HEADER_GROUPS:Remote-Groups}
     admin-group: ${REMOTE_AUTH_ADMIN_GROUP}
     groups-delimiter: ${REMOTE_AUTH_GROUPS_DELIMITER:\\s+}
+    # Reverse proxies allowed to send the headers above (comma-separated IPs or CIDR ranges), checked
+    # against the address that actually connected. Remote login from anywhere else is refused.
+    # Default: this machine and private networks (Docker, LAN), the same ranges Tomcat already
+    # trusts for X-Forwarded-For. Set it to just your proxy, e.g. REMOTE_AUTH_TRUSTED_PROXIES=172.18.0.5
+    trusted-proxies: ${REMOTE_AUTH_TRUSTED_PROXIES:127.0.0.0/8,::1/128,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,fc00::/7}
   force-disable-oidc: ${FORCE_DISABLE_OIDC:false}
   disk-type: ${DISK_TYPE:LOCAL}
   # Library folders on network shares (NFS, SMB) are checked for changes this often, since shares

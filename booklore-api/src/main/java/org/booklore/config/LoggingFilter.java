@@ -11,6 +11,7 @@ import org.springframework.web.filter.OncePerRequestFilter;
 
 import java.io.IOException;
 import java.util.Set;
+import java.util.regex.Pattern;
 
 @Slf4j
 @Component
@@ -33,6 +34,13 @@ public class LoggingFilter extends OncePerRequestFilter {
             "x-catalog-api-key"
     );
 
+    /** The Kobo sync token is the path segment after /api/kobo/: a credential, so it's masked too. */
+    private static final Pattern KOBO_TOKEN_IN_PATH = Pattern.compile("^(/api/kobo/)[^/]+");
+
+    static String loggablePath(String uri) {
+        return uri == null ? null : KOBO_TOKEN_IN_PATH.matcher(uri).replaceFirst("$1<redacted>");
+    }
+
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain filterChain)
             throws ServletException, IOException {
@@ -46,7 +54,7 @@ public class LoggingFilter extends OncePerRequestFilter {
 
         log.info("Incoming request: {} {} from IP {}",
                 request.getMethod(),
-                request.getRequestURI(),
+                loggablePath(request.getRequestURI()),
                 request.getRemoteAddr());
 
         if (log.isDebugEnabled()) {
@@ -64,7 +72,7 @@ public class LoggingFilter extends OncePerRequestFilter {
         long duration = System.currentTimeMillis() - start;
         log.info("Completed {} {} with status {} in {} ms",
                 request.getMethod(),
-                request.getRequestURI(),
+                loggablePath(request.getRequestURI()),
                 response.getStatus(),
                 duration);
     }

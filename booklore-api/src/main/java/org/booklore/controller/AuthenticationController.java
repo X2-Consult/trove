@@ -1,7 +1,12 @@
 package org.booklore.controller;
 
 import org.booklore.config.AppProperties;
+import org.booklore.config.security.PeerAddressValve;
 import org.booklore.config.security.service.AuthenticationService;
+import org.booklore.config.security.service.RemoteAuthProxyGuard;
+import org.booklore.model.enums.AuditAction;
+import org.booklore.service.audit.AuditService;
+import jakarta.servlet.http.HttpServletRequest;
 import org.booklore.exception.ApiError;
 import org.booklore.model.dto.UserCreateRequest;
 import org.booklore.model.dto.request.RefreshTokenRequest;
@@ -21,7 +26,6 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
-import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 
@@ -36,6 +40,8 @@ public class AuthenticationController {
     private final UserProvisioningService userProvisioningService;
     private final AuthenticationService authenticationService;
     private final UserRepository userRepository;
+    private final RemoteAuthProxyGuard remoteAuthProxyGuard;
+    private final AuditService auditService;
 
     @Operation(summary = "Register a new user", description = "Register a new user. Only admins can register users.")
     @ApiResponses({
@@ -73,15 +79,25 @@ public class AuthenticationController {
     })
     @GetMapping("/remote")
     public ResponseEntity<Map<String, String>> loginRemote(
-            @Parameter(description = "Authentication headers") @RequestHeader Map<String, String> headers) {
+            HttpServletRequest request) {
         if (!appProperties.getRemoteAuth().isEnabled()) {
             throw ApiError.REMOTE_AUTH_DISABLED.createException();
         }
+        // The identity headers are only as trustworthy as whoever set them: accept them only from the
+        // proxy that authenticates users, never from a client that reached Trove some other way.
+        if (!remoteAuthProxyGuard.isFromTrustedProxy(request)) {
+            String peer = PeerAddressValve.peerAddress(request);
+            log.warn("Remote-Auth: refused a remote login from {}, which isn't in REMOTE_AUTH_TRUSTED_PROXIES", peer);
+            auditService.log(AuditAction.LOGIN_FAILED, "Remote login refused from untrusted address " + peer);
+            throw ApiError.REMOTE_AUTH_UNTRUSTED_SOURCE.createException();
+        }
 
-        String name = headers.get(appProperties.getRemoteAuth().getHeaderName().toLowerCase(Locale.ROOT));
-        String username = headers.get(appProperties.getRemoteAuth().getHeaderUser().toLowerCase(Locale.ROOT));
-        String email = headers.get(appProperties.getRemoteAuth().getHeaderEmail().toLowerCase(Locale.ROOT));
-        String groups = headers.get(appProperties.getRemoteAuth().getHeaderGroups().toLowerCase(Locale.ROOT));
+        // getHeader ignores case, as header names do; a map of the headers wouldn't (proxies send
+        // "Remote-User", and the lookup used to be by "remote-user", so it never matched).
+        String name = request.getHeader(appProperties.getRemoteAuth().getHeaderName());
+        String username = request.getHeader(appProperties.getRemoteAuth().getHeaderUser());
+        String email = request.getHeader(appProperties.getRemoteAuth().getHeaderEmail());
+        String groups = request.getHeader(appProperties.getRemoteAuth().getHeaderGroups());
         log.debug("Remote-Auth: header values present name: {}, username: {}, email: {}, groups: {}",
                 name != null, username != null, email != null, groups != null);
         log.debug("Remote-Auth: remote auth settings: {}", appProperties.getRemoteAuth());

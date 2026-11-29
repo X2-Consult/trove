@@ -1,5 +1,6 @@
 package org.booklore.config.security.filter;
 
+import org.booklore.config.security.service.AuthRateLimitService;
 import org.booklore.service.koreader.KoreaderPasswords;
 import org.booklore.config.security.userdetails.KoreaderUserDetails;
 import org.booklore.repository.KoreaderUserRepository;
@@ -25,6 +26,7 @@ import java.util.List;
 public class KoreaderAuthFilter extends OncePerRequestFilter {
 
     private final KoreaderUserRepository koreaderUserRepository;
+    private final AuthRateLimitService authRateLimitService;
 
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain) throws ServletException, IOException {
@@ -39,29 +41,41 @@ public class KoreaderAuthFilter extends OncePerRequestFilter {
         String key = request.getHeader("x-auth-key");
 
         if (username != null && key != null) {
-            koreaderUserRepository.findByUsername(username).ifPresentOrElse(user -> {
-                if (KoreaderPasswords.md5Matches(user.getPasswordMD5(), key)) {
-                    Long bookLoreUserId = null;
-                    if (user.getBookLoreUser() != null) {
-                        bookLoreUserId = user.getBookLoreUser().getId();
-                    }
-
-                    UserDetails userDetails = new KoreaderUserDetails(
-                            user.getUsername(),
-                            user.getPasswordMD5(),
-                            user.isSyncEnabled(),
-                            user.isSyncWithBookloreReader(),
-                            bookLoreUserId,
-                            List.of(new SimpleGrantedAuthority("ROLE_USER"))
-                    );
-
-                    UsernamePasswordAuthenticationToken auth = new UsernamePasswordAuthenticationToken(userDetails, null, userDetails.getAuthorities());
-
-                    SecurityContextHolder.getContext().setAuthentication(auth);
-                } else {
-                    log.warn("KOReader auth failed: password mismatch");
+            // KOReader sends the password (as its MD5) on every request; rate limit the guesses
+            // like any other sign-in.
+            String ip = request.getRemoteAddr();
+            if (authRateLimitService.isLoginRateLimited(AuthRateLimitService.Realm.KOREADER, ip, username)) {
+                response.setHeader("Retry-After", "900");
+                response.sendError(429, "Too many failed login attempts. Please try again later.");
+                return;
+            }
+            var match = koreaderUserRepository.findByUsername(username)
+                    .filter(user -> KoreaderPasswords.md5Matches(user.getPasswordMD5(), key));
+            if (match.isPresent()) {
+                var user = match.get();
+                Long bookLoreUserId = null;
+                if (user.getBookLoreUser() != null) {
+                    bookLoreUserId = user.getBookLoreUser().getId();
                 }
-            }, () -> log.warn("KOReader user not found"));
+
+                UserDetails userDetails = new KoreaderUserDetails(
+                        user.getUsername(),
+                        user.getPasswordMD5(),
+                        user.isSyncEnabled(),
+                        user.isSyncWithBookloreReader(),
+                        bookLoreUserId,
+                        List.of(new SimpleGrantedAuthority("ROLE_USER"))
+                );
+
+                UsernamePasswordAuthenticationToken auth = new UsernamePasswordAuthenticationToken(userDetails, null, userDetails.getAuthorities());
+
+                SecurityContextHolder.getContext().setAuthentication(auth);
+                authRateLimitService.recordSuccessfulLogin(AuthRateLimitService.Realm.KOREADER, ip, username);
+            } else {
+                // Unknown user and wrong password look the same to the client, and count the same.
+                log.warn("KOReader auth failed for a request from {}", ip);
+                authRateLimitService.recordFailedLogin(AuthRateLimitService.Realm.KOREADER, ip, username);
+            }
         } else {
             log.warn("Missing KOReader headers");
         }

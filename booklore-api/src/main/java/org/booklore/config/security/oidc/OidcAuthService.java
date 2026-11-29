@@ -193,47 +193,99 @@ public class OidcAuthService {
         log.debug("Persisted OIDC session for user '{}' (subject: {})", user.getUsername(), subject);
     }
 
+    /**
+     * The account this OIDC identity signs in to. An identity is bound to an account by its issuer
+     * and subject, the only claims the user can't choose. The username claim (preferred_username by
+     * default) is often one users set themselves, so it is never enough on its own to sign in to an
+     * existing account: see {@link #canLink}.
+     */
     private BookLoreUserEntity findOrProvisionUser(OidcClaimExtractor.OidcUserClaims userClaims, String issuerUri) {
         OidcAutoProvisionDetails provisionDetails = appSettingService.getAppSettings().getOidcAutoProvisionDetails();
         boolean autoProvision = provisionDetails != null && provisionDetails.isEnableAutoProvisioning();
         boolean allowLocalLinking = provisionDetails != null && provisionDetails.isAllowLocalAccountLinking();
 
-        return userRepository.findByOidcIssuerAndOidcSubject(issuerUri, userClaims.subject())
-                .map(user -> syncExistingUser(user, userClaims, issuerUri))
-                .or(() -> userRepository.findByUsername(userClaims.username())
-                        .filter(user -> user.getProvisioningMethod() == ProvisioningMethod.OIDC || allowLocalLinking)
-                        .map(user -> linkExistingUser(user, userClaims, issuerUri)))
-                .orElseGet(() -> {
-                    if (!autoProvision) {
-                        log.warn("OIDC user '{}' not found and auto-provisioning is disabled", userClaims.username());
-                        throw ApiError.OIDC_USER_NOT_PROVISIONED.createException(userClaims.username());
-                    }
+        var bound = userRepository.findByOidcIssuerAndOidcSubject(issuerUri, userClaims.subject());
+        if (bound.isPresent()) {
+            return syncExistingUser(bound.get(), userClaims, issuerUri);
+        }
 
-                    ReentrantLock lock = userLocks.computeIfAbsent(userClaims.username(), _ -> new ReentrantLock());
-                    lock.lock();
-                    try {
-                        return userRepository.findByOidcIssuerAndOidcSubject(issuerUri, userClaims.subject())
-                                .or(() -> userRepository.findByUsername(userClaims.username()))
-                                .orElseGet(() -> {
-                                    log.info("OIDC: provisioning new user '{}'", userClaims.username());
-                                    BookLoreUserEntity newUser = userProvisioningService.provisionOidcUser(
-                                            userClaims.username(),
-                                            userClaims.email(),
-                                            userClaims.name(),
-                                            userClaims.subject(),
-                                            issuerUri,
-                                            userClaims.pictureUrl(),
-                                            provisionDetails
-                                    );
-                                    oidcGroupMappingService.syncUserGroups(newUser, userClaims.groups());
-                                    auditService.log(AuditAction.OIDC_USER_PROVISIONED, "User", newUser.getId(),
-                                            "OIDC auto-provisioned user: " + newUser.getUsername());
-                                    return newUser;
-                                });
-                    } finally {
-                        lock.unlock();
-                    }
-                });
+        var sameName = userRepository.findByUsername(userClaims.username());
+        if (sameName.isPresent()) {
+            return linkOrRefuse(sameName.get(), userClaims, issuerUri, allowLocalLinking);
+        }
+
+        if (!autoProvision) {
+            log.warn("OIDC user '{}' not found and auto-provisioning is disabled", userClaims.username());
+            throw ApiError.OIDC_USER_NOT_PROVISIONED.createException(userClaims.username());
+        }
+
+        ReentrantLock lock = userLocks.computeIfAbsent(userClaims.username(), _ -> new ReentrantLock());
+        lock.lock();
+        try {
+            // Another login may have created or bound the account while this one waited; the same
+            // rules apply to whatever it finds.
+            var boundNow = userRepository.findByOidcIssuerAndOidcSubject(issuerUri, userClaims.subject());
+            if (boundNow.isPresent()) {
+                return syncExistingUser(boundNow.get(), userClaims, issuerUri);
+            }
+            var sameNameNow = userRepository.findByUsername(userClaims.username());
+            if (sameNameNow.isPresent()) {
+                return linkOrRefuse(sameNameNow.get(), userClaims, issuerUri, allowLocalLinking);
+            }
+
+            log.info("OIDC: provisioning new user '{}'", userClaims.username());
+            BookLoreUserEntity newUser = userProvisioningService.provisionOidcUser(
+                    userClaims.username(),
+                    userClaims.email(),
+                    userClaims.name(),
+                    userClaims.subject(),
+                    issuerUri,
+                    userClaims.pictureUrl(),
+                    provisionDetails
+            );
+            oidcGroupMappingService.syncUserGroups(newUser, userClaims.groups());
+            auditService.log(AuditAction.OIDC_USER_PROVISIONED, "User", newUser.getId(),
+                    "OIDC auto-provisioned user: " + newUser.getUsername());
+            return newUser;
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    private BookLoreUserEntity linkOrRefuse(BookLoreUserEntity user, OidcClaimExtractor.OidcUserClaims userClaims,
+                                            String issuerUri, boolean allowLocalLinking) {
+        if (!canLink(user, userClaims, allowLocalLinking)) {
+            log.warn("OIDC login refused: identity (subject {}) claims username '{}', which belongs to an account it can't be linked to",
+                    userClaims.subject(), userClaims.username());
+            auditService.log(AuditAction.OIDC_LOGIN_FAILED, "User", user.getId(),
+                    "OIDC sign-in refused: another identity claimed the username " + user.getUsername());
+            throw ApiError.OIDC_ACCOUNT_NOT_LINKABLE.createException(userClaims.username());
+        }
+        return linkExistingUser(user, userClaims, issuerUri);
+    }
+
+    /**
+     * Whether an OIDC identity whose issuer and subject aren't bound to any account may take over
+     * the existing account with the same username.
+     * <ul>
+     *   <li>An account bound to a different subject belongs to someone else: never. (The same subject
+     *       under another issuer URL is allowed, for an admin who changed the configured issuer.)</li>
+     *   <li>An unbound account (local, remote, or OIDC from before subjects were stored): only with
+     *       account linking enabled, and only when the provider has verified the identity's email
+     *       and it matches the account's. Otherwise anyone able to pick their own username at the
+     *       provider could sign in as the account with that name, including the admin.</li>
+     * </ul>
+     */
+    static boolean canLink(BookLoreUserEntity user, OidcClaimExtractor.OidcUserClaims userClaims, boolean allowLocalLinking) {
+        String boundSubject = user.getOidcSubject();
+        if (boundSubject != null && !boundSubject.isBlank()) {
+            return boundSubject.equals(userClaims.subject());
+        }
+        return allowLocalLinking
+                && userClaims.emailVerified()
+                && userClaims.email() != null
+                && user.getEmail() != null
+                && userClaims.email().trim().equalsIgnoreCase(user.getEmail().trim());
     }
 
     private BookLoreUserEntity linkExistingUser(BookLoreUserEntity user, OidcClaimExtractor.OidcUserClaims userClaims, String issuerUri) {

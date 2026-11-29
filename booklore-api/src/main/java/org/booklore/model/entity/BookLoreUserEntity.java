@@ -4,6 +4,7 @@ import jakarta.persistence.*;
 import lombok.*;
 import org.booklore.model.enums.ProvisioningMethod;
 
+import java.time.Instant;
 import java.time.LocalDateTime;
 import java.util.HashSet;
 import java.util.List;
@@ -82,6 +83,13 @@ public class BookLoreUserEntity {
     @OneToMany(mappedBy = "user", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.LAZY)
     @Builder.Default
     private Set<UserContentRestrictionEntity> contentRestrictions = new HashSet<>();
+
+    /**
+     * When the password was last changed (or the user's sessions were otherwise revoked). Login
+     * tokens issued before this are refused, so a stolen session doesn't outlive a password change.
+     */
+    @Column(name = "credentials_changed_at")
+    private Instant credentialsChangedAt;
 
     @PrePersist
     public void prePersist() {

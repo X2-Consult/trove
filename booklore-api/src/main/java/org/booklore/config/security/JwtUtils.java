@@ -16,6 +16,7 @@ import org.springframework.stereotype.Service;
 import javax.crypto.SecretKey;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.Date;
 import java.util.UUID;
 
@@ -162,6 +163,27 @@ public class JwtUtils {
             throw new JwtException("Unexpected token issuer: " + issuer);
         }
         return claims;
+    }
+
+    /**
+     * Refuses a login token (access or media) issued before the user's password last changed, so
+     * changing a password ends every other session. Throws {@link JwtException} when it's stale.
+     * JWT times are whole seconds, so a token issued in the same second as the change still passes:
+     * that's the new token handed back by the change itself.
+     */
+    public void requireIssuedAfterCredentialChange(String token, BookLoreUserEntity user) {
+        if (isIssuedBeforeCredentialChange(extractClaims(token), user)) {
+            throw new JwtException("Token was issued before the user's password changed");
+        }
+    }
+
+    static boolean isIssuedBeforeCredentialChange(Claims claims, BookLoreUserEntity user) {
+        Instant changedAt = user.getCredentialsChangedAt();
+        if (changedAt == null) {
+            return false;
+        }
+        Date issuedAt = claims.getIssuedAt();
+        return issuedAt == null || issuedAt.toInstant().isBefore(changedAt.truncatedTo(ChronoUnit.SECONDS));
     }
 
     public String extractUsername(String token) {

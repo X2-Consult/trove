@@ -18,6 +18,7 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
+import java.util.Map;
 
 @AllArgsConstructor
 @RestController
@@ -72,12 +73,12 @@ public class UserController {
         userService.deleteUser(id);
     }
 
-    @Operation(summary = "Change password", description = "Change the password for the current user.")
+    @Operation(summary = "Change password", description = "Change the password for the current user. Every other session is signed out; "
+            + "the response holds a new accessToken and refreshToken for this one.")
     @ApiResponse(responseCode = "200", description = "Password changed successfully")
     @PutMapping("/change-password")
-    public ResponseEntity<?> changePassword(@Parameter(description = "Change password request") @RequestBody @Valid ChangePasswordRequest request) {
-        userService.changePassword(request);
-        return ResponseEntity.ok().build();
+    public ResponseEntity<Map<String, String>> changePassword(@Parameter(description = "Change password request") @RequestBody @Valid ChangePasswordRequest request) {
+        return ResponseEntity.ok(userService.changePassword(request));
     }
 
     @Operation(summary = "Change another user's password", description = "Change the password for another user. Requires admin.")

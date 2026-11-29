@@ -5,6 +5,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.annotation.Lazy;
 import org.booklore.config.AppProperties;
 import org.booklore.config.security.JwtUtils;
+import org.booklore.config.security.RefreshTokenHashes;
 import org.booklore.config.security.userdetails.OpdsUserDetails;
 import org.booklore.exception.ApiError;
 import org.booklore.model.dto.BookLoreUser;
@@ -23,6 +24,7 @@ import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
 import java.util.List;
@@ -125,39 +127,38 @@ public class AuthenticationService {
     }
 
     public ResponseEntity<Map<String, String>> loginUser(UserLoginRequest loginRequest) {
-        if (appSettingService.getAppSettings().isOidcForceOnlyMode()) {
-            BookLoreUserEntity oidcCheckUser = userRepository.findByUsername(loginRequest.getUsername()).orElse(null);
-            if (oidcCheckUser == null || !oidcCheckUser.getPermissions().isPermissionAdmin()) {
-                throw ApiError.OIDC_ONLY_MODE.createException();
-            }
-        }
+        // In OIDC-only mode only admins may use a password, but every refusal gives the same answer
+        // after the same work: telling "not an admin" apart from "wrong password" would let anyone
+        // find out which usernames are admins, and skipping the password check would let them time it.
+        boolean oidcOnly = appSettingService.getAppSettings().isOidcForceOnlyMode();
 
         String ip = RequestUtils.getCurrentRequest().getRemoteAddr();
         String username = loginRequest.getUsername();
-        authRateLimitService.checkLoginRateLimit(ip);
-        authRateLimitService.checkLoginRateLimitByUsername(username);
+        authRateLimitService.checkLoginRateLimit(AuthRateLimitService.Realm.LOGIN, ip, username);
 
         BookLoreUserEntity user = userRepository.findByUsername(username).orElse(null);
 
+        boolean passwordMatches;
         if (user == null) {
             // Constant-time dummy BCrypt check prevents timing-based user enumeration:
             // without this, unknown-user responses are ~3x faster than wrong-password responses.
             passwordEncoder.matches(loginRequest.getPassword(), dummyPasswordHash);
-            auditService.log(AuditAction.LOGIN_FAILED, "Login failed for unknown user: " + username);
-            authRateLimitService.recordFailedLoginAttempt(ip);
-            authRateLimitService.recordFailedLoginAttemptByUsername(username);
-            throw ApiError.INVALID_CREDENTIALS.createException();
+            passwordMatches = false;
+        } else {
+            passwordMatches = passwordEncoder.matches(loginRequest.getPassword(), user.getPasswordHash());
+        }
+        boolean allowed = passwordMatches
+                && (!oidcOnly || (user.getPermissions() != null && user.getPermissions().isPermissionAdmin()));
+
+        if (!allowed) {
+            auditService.log(AuditAction.LOGIN_FAILED, user == null
+                    ? "Login failed for unknown user: " + username
+                    : "Login failed for user: " + username);
+            authRateLimitService.recordFailedLogin(AuthRateLimitService.Realm.LOGIN, ip, username);
+            throw oidcOnly ? ApiError.OIDC_ONLY_MODE.createException() : ApiError.INVALID_CREDENTIALS.createException();
         }
 
-        if (!passwordEncoder.matches(loginRequest.getPassword(), user.getPasswordHash())) {
-            auditService.log(AuditAction.LOGIN_FAILED, "Login failed for user: " + username);
-            authRateLimitService.recordFailedLoginAttempt(ip);
-            authRateLimitService.recordFailedLoginAttemptByUsername(username);
-            throw ApiError.INVALID_CREDENTIALS.createException();
-        }
-
-        authRateLimitService.resetLoginAttempts(ip);
-        authRateLimitService.resetLoginAttemptsByUsername(username);
+        authRateLimitService.recordSuccessfulLogin(AuthRateLimitService.Realm.LOGIN, ip, username);
         return loginUser(user);
     }
 
@@ -183,6 +184,17 @@ public class AuthenticationService {
     }
 
     public ResponseEntity<Map<String, String>> loginUser(BookLoreUserEntity user, Long customRefreshTokenExpirationMs) {
+        Map<String, String> tokens = issueTokens(user, customRefreshTokenExpirationMs);
+        auditService.log(AuditAction.LOGIN_SUCCESS, "User", user.getId(), "Login successful for user: " + user.getUsername());
+        return ResponseEntity.ok(tokens);
+    }
+
+    /**
+     * A new access and refresh token pair for the user, with the refresh token recorded (as its hash)
+     * so it can be redeemed and revoked. Used by sign-in, and by a password change to keep the
+     * session that made it.
+     */
+    public Map<String, String> issueTokens(BookLoreUserEntity user, Long customRefreshTokenExpirationMs) {
         String accessToken = jwtUtils.generateAccessToken(user);
         String refreshToken = jwtUtils.generateRefreshToken(user);
 
@@ -190,26 +202,26 @@ public class AuthenticationService {
 
         RefreshTokenEntity refreshTokenEntity = RefreshTokenEntity.builder()
                 .user(user)
-                .token(refreshToken)
+                .token(RefreshTokenHashes.hash(refreshToken))
                 .expiryDate(Instant.now().plusMillis(expirationMs))
                 .revoked(false)
                 .build();
 
         refreshTokenRepository.save(refreshTokenEntity);
-        auditService.log(AuditAction.LOGIN_SUCCESS, "User", user.getId(), "Login successful for user: " + user.getUsername());
 
-        return ResponseEntity.ok(Map.of(
+        return Map.of(
                 "accessToken", accessToken,
-                "refreshToken", refreshTokenEntity.getToken(),
+                "refreshToken", refreshToken,
                 "isDefaultPassword", String.valueOf(user.isDefaultPassword())
-        ));
+        );
     }
 
+    @Transactional
     public ResponseEntity<Map<String, String>> refreshToken(String token) {
         String ip = RequestUtils.getCurrentRequest().getRemoteAddr();
         authRateLimitService.checkRefreshRateLimit(ip);
 
-        RefreshTokenEntity storedToken = refreshTokenRepository.findByToken(token).orElseThrow(() -> {
+        RefreshTokenEntity storedToken = refreshTokenRepository.findByRawToken(token).orElseThrow(() -> {
             authRateLimitService.recordFailedRefreshAttempt(ip);
             return ApiError.INVALID_CREDENTIALS.createException("Refresh token not found");
         });
@@ -219,27 +231,20 @@ public class AuthenticationService {
             throw ApiError.INVALID_CREDENTIALS.createException("Invalid or expired refresh token");
         }
 
+        // Claim the token atomically: of two refreshes racing with it, only one gets a new session.
+        if (refreshTokenRepository.revokeIfActive(storedToken.getId(), Instant.now()) != 1) {
+            authRateLimitService.recordFailedRefreshAttempt(ip);
+            throw ApiError.INVALID_CREDENTIALS.createException("Invalid or expired refresh token");
+        }
+
         BookLoreUserEntity user = storedToken.getUser();
-
-        storedToken.setRevoked(true);
-        storedToken.setRevocationDate(Instant.now());
-        refreshTokenRepository.save(storedToken);
-
-        String newRefreshToken = jwtUtils.generateRefreshToken(user);
-        RefreshTokenEntity newRefreshTokenEntity = RefreshTokenEntity.builder()
-                .user(user)
-                .token(newRefreshToken)
-                .expiryDate(Instant.now().plusMillis(jwtUtils.getRefreshTokenExpirationMs()))
-                .revoked(false)
-                .build();
-
-        refreshTokenRepository.save(newRefreshTokenEntity);
+        Map<String, String> tokens = issueTokens(user, null);
 
         authRateLimitService.resetRefreshAttempts(ip);
 
         return ResponseEntity.ok(Map.of(
-                "accessToken", jwtUtils.generateAccessToken(user),
-                "refreshToken", newRefreshToken
+                "accessToken", tokens.get("accessToken"),
+                "refreshToken", tokens.get("refreshToken")
         ));
     }
 }

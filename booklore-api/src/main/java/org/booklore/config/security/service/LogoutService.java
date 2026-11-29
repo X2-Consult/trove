@@ -56,7 +56,7 @@ public class LogoutService {
         }
 
         if (refreshToken != null && !refreshToken.isBlank()) {
-            RefreshTokenEntity tokenEntity = refreshTokenRepository.findByToken(refreshToken)
+            RefreshTokenEntity tokenEntity = refreshTokenRepository.findByRawToken(refreshToken)
                     .orElseThrow(() -> ApiError.GENERIC_UNAUTHORIZED.createException("Invalid refresh token"));
             return tokenEntity.getUser();
         }

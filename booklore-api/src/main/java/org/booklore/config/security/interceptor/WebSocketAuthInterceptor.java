@@ -1,6 +1,7 @@
 package org.booklore.config.security.interceptor;
 
 import org.booklore.config.security.JwtUtils;
+import org.booklore.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.core.Ordered;
@@ -24,6 +25,7 @@ import java.util.List;
 public class WebSocketAuthInterceptor implements ChannelInterceptor {
 
     private final JwtUtils jwtUtils;
+    private final UserRepository userRepository;
 
     @Override
     public Message<?> preSend(Message<?> message, MessageChannel channel) {
@@ -58,10 +60,15 @@ public class WebSocketAuthInterceptor implements ChannelInterceptor {
         }
         try {
             if (jwtUtils.validateAccessToken(token)) {
-                String username = jwtUtils.extractUsername(token);
-                if (username != null && !username.trim().isEmpty()) {
-                    return new UsernamePasswordAuthenticationToken(username, null, null);
+                // Same checks as an HTTP request: the user still exists and the token wasn't issued
+                // before a password change. The principal stays the username, which is what the
+                // per-user message destinations are keyed on.
+                var user = userRepository.findById(jwtUtils.extractUserId(token)).orElse(null);
+                if (user == null) {
+                    return null;
                 }
+                jwtUtils.requireIssuedAfterCredentialChange(token, user);
+                return new UsernamePasswordAuthenticationToken(user.getUsername(), null, null);
             }
         } catch (Exception e) {
             log.debug("Token authentication failed", e);

@@ -1,7 +1,13 @@
 package org.booklore.config.security;
 
 import org.booklore.config.security.filter.*;
+import org.booklore.config.security.service.AuthRateLimitService;
 import org.booklore.config.security.service.OpdsUserDetailsService;
+import org.booklore.config.security.service.RateLimitedAuthenticationProvider;
+import org.springframework.security.authentication.AuthenticationManager;
+import org.springframework.security.authentication.AuthenticationProvider;
+import org.springframework.security.authentication.ProviderManager;
+import org.springframework.security.core.AuthenticationException;
 import jakarta.servlet.DispatcherType;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.AllArgsConstructor;
@@ -44,6 +50,7 @@ public class SecurityConfig {
     private final OpdsUserDetailsService opdsUserDetailsService;
     private final JwtAuthenticationFilter dualJwtAuthenticationFilter;
     private final ApiTokenAuthFilter apiTokenAuthFilter;
+    private final AuthRateLimitService authRateLimitService;
     private final Environment env;
 
     private static final String[] COMMON_PUBLIC_ENDPOINTS = {
@@ -73,10 +80,36 @@ public class SecurityConfig {
      * guaranteed to configure it with opdsUserDetailsService before some
      * other chain's HttpSecurity resolves/caches an AuthenticationManager).
      */
-    private DaoAuthenticationProvider opdsAuthenticationProvider() {
+    private AuthenticationProvider opdsAuthenticationProvider() {
         DaoAuthenticationProvider provider = new DaoAuthenticationProvider(opdsUserDetailsService);
         provider.setPasswordEncoder(passwordEncoder());
-        return provider;
+        // OPDS and Komga share credentials, so they share one rate limit too.
+        return new RateLimitedAuthenticationProvider(provider, authRateLimitService, AuthRateLimitService.Realm.OPDS);
+    }
+
+    /**
+     * The OPDS and Komga chains' only way to check a password. A ProviderManager with no parent:
+     * otherwise, when ours refuses (rate limited, or a wrong password), Spring falls back to the
+     * global AuthenticationManager, which checks the same OPDS password again with no limit.
+     */
+    private AuthenticationManager opdsAuthenticationManager() {
+        ProviderManager manager = new ProviderManager(opdsAuthenticationProvider());
+        manager.setEraseCredentialsAfterAuthentication(true);
+        return manager;
+    }
+
+    /** 401 with a Basic challenge, or 429 while the caller is rate limited. */
+    private static void basicAuthFailure(HttpServletResponse response, AuthenticationException authException, String realm)
+            throws java.io.IOException {
+        if (authException instanceof RateLimitedAuthenticationProvider.RateLimitedException) {
+            response.setStatus(429);
+            response.setHeader("Retry-After", "900");
+            response.getWriter().write("HTTP Status 429 - " + authException.getMessage());
+            return;
+        }
+        response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
+        response.setHeader("WWW-Authenticate", "Basic realm=\"" + realm + "\"");
+        response.getWriter().write("HTTP Status 401 - " + authException.getMessage());
     }
 
     @Bean
@@ -87,18 +120,15 @@ public class SecurityConfig {
                 .securityMatcher("/api/v1/opds/**", "/api/v2/opds/**")
                 .csrf(AbstractHttpConfigurer::disable)
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
-                .authenticationProvider(opdsAuthenticationProvider())
+                .authenticationManager(opdsAuthenticationManager())
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers(unauthenticatedEndpoints.toArray(new String[0])).permitAll()
                         .anyRequest().authenticated()
                 )
                 .httpBasic(basic -> basic
                         .realmName("Booklore OPDS")
-                        .authenticationEntryPoint((request, response, authException) -> {
-                            response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
-                            response.setHeader("WWW-Authenticate", "Basic realm=\"Booklore OPDS\"");
-                            response.getWriter().write("HTTP Status 401 - " + authException.getMessage());
-                        })
+                        .authenticationEntryPoint((request, response, authException) ->
+                                basicAuthFailure(response, authException, "Booklore OPDS"))
                 );
 
         return http.build();
@@ -111,17 +141,14 @@ public class SecurityConfig {
                 .securityMatcher("/komga/api/v1/**", "/komga/api/v2/**")
                 .csrf(AbstractHttpConfigurer::disable)
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
-                .authenticationProvider(opdsAuthenticationProvider())
+                .authenticationManager(opdsAuthenticationManager())
                 .authorizeHttpRequests(auth -> auth
                         .anyRequest().authenticated()
                 )
                 .httpBasic(basic -> basic
                         .realmName("Booklore Komga API")
-                        .authenticationEntryPoint((request, response, authException) -> {
-                            response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
-                            response.setHeader("WWW-Authenticate", "Basic realm=\"Booklore Komga API\"");
-                            response.getWriter().write("HTTP Status 401 - " + authException.getMessage());
-                        })
+                        .authenticationEntryPoint((request, response, authException) ->
+                                basicAuthFailure(response, authException, "Booklore Komga API"))
                 );
 
         return http.build();
