@@ -7,6 +7,7 @@ import org.booklore.model.entity.TagEntity;
 import org.booklore.util.ArchiveUtils;
 import org.booklore.util.FileService;
 import org.booklore.util.UnrarHelper;
+import org.booklore.util.DescriptionFormatter;
 import com.github.junrar.Archive;
 import com.github.junrar.exception.RarException;
 import com.github.junrar.rarfile.FileHeader;
@@ -587,8 +588,9 @@ public class CbxConversionService {
             if (metadata.getSubtitle() != null && !metadata.getSubtitle().trim().isEmpty()) {
                 model.put("subtitle", metadata.getSubtitle());
             }
-            if (metadata.getDescription() != null && !metadata.getDescription().trim().isEmpty()) {
-                model.put("description", metadata.getDescription());
+            String description = DescriptionFormatter.toSimpleHtml(metadata.getDescription());
+            if (description != null) {
+                model.put("description", description);
             }
 
             if (metadata.getSeriesName() != null && !metadata.getSeriesName().trim().isEmpty()) {

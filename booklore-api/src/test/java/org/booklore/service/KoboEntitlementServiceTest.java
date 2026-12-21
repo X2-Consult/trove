@@ -448,6 +448,7 @@ class KoboEntitlementServiceTest {
         void generateNewEntitlements_supportedBooks() {
             BookEntity book = createEpubBookEntity(1L);
             book.setAddedOn(Instant.parse("2025-01-01T00:00:00Z"));
+            book.getMetadata().setDescription("&lt;p&gt;A &lt;i&gt;test&lt;/i&gt; book, see &lt;a href=\"https://x.example\"&gt;site&lt;/a&gt;&lt;/p&gt;");
 
             when(bookQueryService.findAllWithMetadataByIds(Set.of(1L))).thenReturn(List.of(book));
             when(koboCompatibilityService.isBookSupportedForKobo(book)).thenReturn(true);
@@ -470,6 +471,8 @@ class KoboEntitlementServiceTest {
             assertNotNull(result.getFirst().getNewEntitlement());
             assertNotNull(result.getFirst().getNewEntitlement().getBookMetadata());
             assertEquals("Test EPUB Book 1", result.getFirst().getNewEntitlement().getBookMetadata().getTitle());
+            assertEquals("<p>A <i>test</i> book, see site (hxxps[:]//x[.]example)</p>",
+                    result.getFirst().getNewEntitlement().getBookMetadata().getDescription());
         }
 
         @Test

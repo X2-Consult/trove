@@ -16,6 +16,7 @@ import org.booklore.repository.BookOpdsRepository;
 import org.booklore.service.AuthorMetadataService;
 import org.booklore.service.MagicShelfService;
 import org.booklore.util.ArchiveUtils;
+import org.booklore.util.DescriptionFormatter;
 import org.springframework.data.domain.Page;
 import org.springframework.stereotype.Service;
 
@@ -645,8 +646,13 @@ public class OpdsFeedService {
                     feed.append("    <category term=\"").append(escapeXml(cat)).append("\"/>\n")
             );
         }
-        if (meta.getDescription() != null) {
-            feed.append("    <summary>").append(escapeXml(meta.getDescription())).append("</summary>\n");
+        // Plain text for clients that only read <summary>; simple HTML (no links) for those that render <content>.
+        String summary = DescriptionFormatter.toPlainText(meta.getDescription());
+        if (summary != null) {
+            feed.append("    <summary type=\"text\">").append(escapeXml(summary)).append("</summary>\n");
+            feed.append("    <content type=\"html\">")
+                    .append(escapeXml(DescriptionFormatter.toSimpleHtml(meta.getDescription())))
+                    .append("</content>\n");
         }
         if (meta.getIsbn10() != null) {
             feed.append("    <dc:identifier>urn:isbn:").append(escapeXml(meta.getIsbn10())).append("</dc:identifier>\n");

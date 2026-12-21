@@ -253,7 +253,7 @@ class OpdsFeedServiceTest {
                         .publisher("Publisher X")
                         .language("en")
                         .categories(Set.of("Fiction"))
-                        .description("A book description")
+                        .description("&lt;p&gt;A book &lt;b&gt;description&lt;/b&gt; &lt;a href=&quot;https://x.example&quot;&gt;here&lt;/a&gt;&lt;/p&gt;")
                         .isbn10("1234567890")
                         .asin("B00ZZZZZZZ")
                         .build())
@@ -269,6 +269,8 @@ class OpdsFeedServiceTest {
         assertThat(xml).contains("Publisher X");
         assertThat(xml).contains("urn:isbn:1234567890");
         assertThat(xml).contains("urn:asin:B00ZZZZZZZ");
+        assertThat(xml).contains("<summary type=\"text\">A book description here (hxxps[:]//x[.]example)</summary>");
+        assertThat(xml).contains("<content type=\"html\">&lt;p&gt;A book &lt;b&gt;description&lt;/b&gt; here (hxxps[:]//x[.]example)&lt;/p&gt;</content>");
         assertThat(xml).contains("urn:booklore:book:10");
         assertThat(xml).contains("application/epub+zip");
         assertThat(xml).contains("</feed>");

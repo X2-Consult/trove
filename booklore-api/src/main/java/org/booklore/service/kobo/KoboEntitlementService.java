@@ -17,6 +17,7 @@ import org.booklore.service.book.BookQueryService;
 import org.booklore.service.appsettings.AppSettingService;
 import org.booklore.service.opds.MagicShelfBookService;
 import org.booklore.util.kobo.KoboUrlBuilder;
+import org.booklore.util.DescriptionFormatter;
 import lombok.AllArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -353,7 +354,7 @@ public class KoboEntitlementService {
                 .contributorRoles(Collections.emptyList())
                 .entitlementId(String.valueOf(book.getId()))
                 .title(metadata.getTitle())
-                .description(metadata.getDescription())
+                .description(DescriptionFormatter.toSimpleHtml(metadata.getDescription()))
                 .contributors(authors)
                 .series(series)
                 .language(metadata.getLanguage())
