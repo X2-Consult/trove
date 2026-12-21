@@ -4,6 +4,7 @@ import {TranslocoDirective} from '@jsverse/transloco';
 import {TranslocoService} from '@jsverse/transloco';
 import {Book} from '../../../book/model/book.model';
 import {UrlHelperService} from '../../../../shared/service/url-helper.service';
+import {formatDescription} from '../../../../shared/util/description-format';
 
 @Component({
   selector: 'app-reader-book-metadata-dialog',
@@ -21,6 +22,10 @@ export class ReaderBookMetadataDialogComponent {
 
   get metadata() {
     return this.book?.metadata;
+  }
+
+  get descriptionHtml(): string {
+    return formatDescription(this.metadata?.description);
   }
 
   get bookCoverUrl(): string | null {

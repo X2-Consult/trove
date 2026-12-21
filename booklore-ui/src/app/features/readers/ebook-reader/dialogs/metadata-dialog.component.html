@@ -190,7 +190,7 @@
           @if (metadata?.description) {
             <div class="metadata-group">
               <h3 class="section-title">{{ t('description') }}</h3>
-              <p class="description">{{ metadata?.description }}</p>
+              <div class="description" [innerHTML]="descriptionHtml"></div>
             </div>
           }
         </div>

@@ -285,5 +285,13 @@ $transition-normal: 200ms ease;
   font-size: 13px;
   line-height: 1.7;
   margin: 0;
-  white-space: pre-wrap;
+
+  // The description is injected HTML, which component styles don't reach without ::ng-deep.
+  ::ng-deep > :first-child {
+    margin-top: 0;
+  }
+
+  ::ng-deep > :last-child {
+    margin-bottom: 0;
+  }
 }

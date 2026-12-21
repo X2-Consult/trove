@@ -38,7 +38,7 @@ import {TranslocoDirective, TranslocoPipe, TranslocoService} from '@jsverse/tran
 import {AuthorService} from '../../../../author-browser/service/author.service';
 import {Dialog} from 'primeng/dialog';
 import {Checkbox} from 'primeng/checkbox';
-import DOMPurify from 'dompurify';
+import {formatDescription} from '../../../../../shared/util/description-format';
 
 
 @Component({
@@ -503,7 +503,7 @@ export class MetadataViewerComponent implements OnInit, OnChanges, AfterViewChec
   }
 
   sanitizeDescription(html: string | null | undefined): string {
-    return html ? DOMPurify.sanitize(html) : '';
+    return formatDescription(html);
   }
 
   read(bookId: number | undefined, reader?: "epub-streaming", bookType?: BookType): void {
