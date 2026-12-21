@@ -114,7 +114,7 @@ public final class DescriptionFormatter {
 
     private static Document sanitize(String description) {
         if (description == null || description.isBlank()) return null;
-        String unescaped = unescapeHtml(description);
+        String unescaped = unescapeEscapedHtml(description);
         String html = REAL_TAG.matcher(unescaped).find() ? unescaped : plainTextToHtml(unescaped);
 
         Document dirty = Jsoup.parseBodyFragment(html);
@@ -129,10 +129,13 @@ public final class DescriptionFormatter {
     }
 
     /**
-     * Some sources store the description entity-escaped ({@code &lt;p&gt;...}). Unescape it when
-     * it holds escaped tags but no real ones; twice at most, for double-escaped text.
+     * Some sources give the description entity-escaped ({@code &lt;p&gt;...}), which shows the
+     * tags as text. Returns it unescaped when it holds escaped tags but no real ones (twice at
+     * most, for double-escaped text), and otherwise unchanged. Applied whenever a description is
+     * saved, see {@code BookMetadataEntity}.
      */
-    private static String unescapeHtml(String text) {
+    public static String unescapeEscapedHtml(String text) {
+        if (text == null) return null;
         String result = text;
         for (int i = 0; i < 2 && !REAL_TAG.matcher(result).find() && ESCAPED_TAG.matcher(result).find(); i++) {
             result = Parser.unescapeEntities(result, false);

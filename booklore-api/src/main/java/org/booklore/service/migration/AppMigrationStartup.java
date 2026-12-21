@@ -22,6 +22,7 @@ public class AppMigrationStartup {
     private final GenerateCoverHashMigration generateCoverHashMigration;
     private final MigrateProgressToFileProgressMigration migrateProgressToFileProgressMigration;
     private final CollapseExactFileDuplicatesMigration collapseExactFileDuplicatesMigration;
+    private final UnescapeDescriptionsMigration unescapeDescriptionsMigration;
 
     @EventListener(ApplicationReadyEvent.class)
     public void runMigrationsOnce() {
@@ -36,5 +37,6 @@ public class AppMigrationStartup {
         appMigrationService.executeMigration(generateCoverHashMigration);
         appMigrationService.executeMigration(migrateProgressToFileProgressMigration);
         appMigrationService.executeMigration(collapseExactFileDuplicatesMigration);
+        appMigrationService.executeMigration(unescapeDescriptionsMigration);
     }
 }

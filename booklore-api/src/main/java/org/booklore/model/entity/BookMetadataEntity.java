@@ -1,6 +1,7 @@
 package org.booklore.model.entity;
 
 import org.booklore.util.BookUtils;
+import org.booklore.util.DescriptionFormatter;
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import jakarta.persistence.*;
 import lombok.*;
@@ -368,6 +369,7 @@ public class BookMetadataEntity {
     @PreUpdate
     public void updateSearchText() {
         trimStringFields();
+        this.description = DescriptionFormatter.unescapeEscapedHtml(this.description);
         this.searchText = BookUtils.buildSearchText(this);
     }
 

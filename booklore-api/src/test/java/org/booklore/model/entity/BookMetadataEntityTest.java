@@ -183,4 +183,26 @@ class BookMetadataEntityTest {
         assertTrue(storedSearchText.contains(searchQuery4), 
             "Search 'Jo Nesbø' should match stored text: " + storedSearchText);
     }
+
+    @Test
+    void updateSearchText_unescapesAnEntityEscapedDescription() {
+        BookMetadataEntity metadata = new BookMetadataEntity();
+        metadata.setTitle("My Roommate");
+        metadata.setDescription("&lt;p&gt;What happens next isn&rsquo;t a beginning.&lt;/p&gt;\n&lt;p&gt;Book 1.&lt;/p&gt;");
+
+        metadata.updateSearchText();
+
+        assertEquals("<p>What happens next isn’t a beginning.</p>\n<p>Book 1.</p>", metadata.getDescription());
+    }
+
+    @Test
+    void updateSearchText_leavesARealHtmlDescriptionAlone() {
+        BookMetadataEntity metadata = new BookMetadataEntity();
+        metadata.setTitle("Book");
+        metadata.setDescription("<p>Use &lt;b&gt; for bold &amp; more</p>");
+
+        metadata.updateSearchText();
+
+        assertEquals("<p>Use &lt;b&gt; for bold &amp; more</p>", metadata.getDescription());
+    }
 }

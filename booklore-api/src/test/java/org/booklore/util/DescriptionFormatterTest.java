@@ -97,4 +97,13 @@ class DescriptionFormatterTest {
         assertThat(DescriptionFormatter.defangUrl("ftp://f.example/x")).isEqualTo("fxp[:]//f[.]example/x");
         assertThat(DescriptionFormatter.defangUrl("www.example.com")).isEqualTo("www[.]example[.]com");
     }
+
+    @Test
+    void unescapeEscapedHtmlOnlyTouchesEscapedTags() {
+        assertThat(DescriptionFormatter.unescapeEscapedHtml("&lt;p&gt;It&rsquo;s here.&lt;/p&gt;")).isEqualTo("<p>It’s here.</p>");
+        assertThat(DescriptionFormatter.unescapeEscapedHtml("&amp;lt;p&amp;gt;Hi&amp;lt;/p&amp;gt;")).isEqualTo("<p>Hi</p>");
+        assertThat(DescriptionFormatter.unescapeEscapedHtml("<p>Real &lt;b&gt; tag</p>")).isEqualTo("<p>Real &lt;b&gt; tag</p>");
+        assertThat(DescriptionFormatter.unescapeEscapedHtml("Tom &amp; Jerry")).isEqualTo("Tom &amp; Jerry");
+        assertThat(DescriptionFormatter.unescapeEscapedHtml(null)).isNull();
+    }
 }

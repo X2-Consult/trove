@@ -60,6 +60,15 @@ public interface BookMetadataRepository extends JpaRepository<BookMetadataEntity
     @Query("UPDATE BookMetadataEntity m SET m.seriesGroup = :seriesGroup WHERE m.bookId IN :bookIds")
     int updateSeriesGroup(@Param("bookIds") Collection<Long> bookIds, @Param("seriesGroup") String seriesGroup);
 
+    /** bookId, description of every book whose description may be entity-escaped HTML (&lt;p&gt;...). */
+    @Query("SELECT m.bookId, m.description FROM BookMetadataEntity m WHERE m.description LIKE '%&lt;%'")
+    List<Object[]> findDescriptionsWithEscapedTags();
+
+    @Modifying
+    @Transactional
+    @Query("UPDATE BookMetadataEntity m SET m.description = :description WHERE m.bookId = :bookId")
+    int updateDescription(@Param("bookId") Long bookId, @Param("description") String description);
+
     List<BookMetadataEntity> findAllByAuthorsContaining(AuthorEntity author);
 
     List<BookMetadataEntity> findAllByCategoriesContaining(CategoryEntity category);
