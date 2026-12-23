@@ -48,7 +48,7 @@ DB_USER="trove"
 API_SERVICE="trove"
 UI_SERVICE="trove-ui"
 SDKMAN_DIR="$APP_HOME/.sdkman"
-JAVA_VERSION="25-tem"
+JAVA_MAJOR=25
 BACKEND_PORT=6060
 FRONTEND_PORT=4200
 
@@ -79,11 +79,16 @@ if [ "$REPO_DIR" != "$INSTALL_DIR" ]; then
 fi
 
 # ─── 1. Java 25 ────────────────────────────────────────────────────────────
+# Java gets security fixes every quarter, so SDKMAN installs are moved to the newest Temurin 25
+# build on every run. (A fixed identifier like "25-tem" is the original 25 release and never
+# updates.) A Java 25 installed some other way is left alone; keep it updated yourself.
 log "Checking Java..."
 JAVA_HOME_RESOLVED=""
-if command -v java >/dev/null 2>&1 && java -version 2>&1 | grep -q '"25'; then
-  log "Java 25 already on PATH, skipping install."
-  JAVA_HOME_RESOLVED="$(dirname "$(dirname "$(readlink -f "$(command -v java)")")")"
+PATH_JAVA="$(command -v java 2>/dev/null || true)"
+if [ -n "$PATH_JAVA" ] && java -version 2>&1 | grep -q "\"$JAVA_MAJOR" \
+    && [[ "$(readlink -f "$PATH_JAVA")" != "$SDKMAN_DIR"/* ]]; then
+  log "Java $JAVA_MAJOR already on PATH (not from SDKMAN), skipping install. Keep it on the latest $JAVA_MAJOR update."
+  JAVA_HOME_RESOLVED="$(dirname "$(dirname "$(readlink -f "$PATH_JAVA")")")"
 else
   if [ ! -d "$SDKMAN_DIR" ]; then
     log "Installing SDKMAN..."
@@ -94,6 +99,12 @@ else
   set +u
   # shellcheck disable=SC1090,SC1091
   source "$SDKMAN_DIR/bin/sdkman-init.sh"
+  JAVA_VERSION="$(sdk list java < /dev/null 2>/dev/null \
+    | grep -oE "\b${JAVA_MAJOR}(\.[0-9]+)*(\+[0-9]+)?-tem\b" | sort -uV | tail -1 || true)"
+  if [ -z "$JAVA_VERSION" ]; then
+    warn "SDKMAN lists no Temurin $JAVA_MAJOR build. Check your network, then re-run this script."
+    exit 1
+  fi
   if [ ! -d "$SDKMAN_DIR/candidates/java/$JAVA_VERSION" ]; then
     log "Installing Java $JAVA_VERSION via SDKMAN..."
     sdk install java "$JAVA_VERSION" < /dev/null

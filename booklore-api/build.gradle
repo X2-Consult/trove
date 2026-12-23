@@ -1,8 +1,8 @@
 plugins {
     id 'java'
-    id 'org.springframework.boot' version '4.1.1'
+    id 'org.springframework.boot' version '4.1.4'
     id 'io.spring.dependency-management' version '1.1.7'
-    id 'org.hibernate.orm' version '7.4.5.Final'
+    id 'org.hibernate.orm' version '7.4.18.Final'
     id 'com.github.ben-manes.versions' version '0.54.0'
     id 'jacoco'
 }
@@ -28,12 +28,10 @@ configurations {
 }
 
 ext['flyway.version'] = '12.9.0'
-// Spring Boot's own Jackson pins (3.1.5 / 2.21.5) win over the BOM below, so raise them here for the
-// security fixes in 3.1.7 and 2.21.7.
-ext['jackson-bom.version'] = '3.1.8'
-ext['jackson-2-bom.version'] = '2.21.8'
-// Boot 4.1.1 manages 11.0.24; 11.0.25 fixes GHSA-9xv2-5v5q-p794, GHSA-gcx9-497g-6cp6 and GHSA-h3x4-894j-xpx5.
-ext['tomcat.version'] = '11.0.25'
+// The Jackson 3 platform() line below reads this. Keep both at or above Spring Boot's managed
+// versions (4.1.4: 3.1.9 / 2.21.9), or they hold Boot's Jackson back.
+ext['jackson-bom.version'] = '3.1.9'
+ext['jackson-2-bom.version'] = '2.21.9'
 
 dependencies {
     // --- Spring Boot ---
@@ -93,7 +91,7 @@ dependencies {
     implementation 'org.jsoup:jsoup:1.23.2'
     // Headless Chromium for Amazon/GoodReads pages that bot-check plain HTTP clients.
     // Bundles its Node driver for every platform (~190 MB); Chromium itself downloads on first use.
-    implementation 'com.microsoft.playwright:playwright:1.64.0'
+    implementation 'com.microsoft.playwright:playwright:1.66.1'
 
     // --- Mapping (DTOs & Entities) ---
     implementation 'org.mapstruct:mapstruct:1.6.3'
@@ -111,6 +109,12 @@ dependencies {
 
     // --- Template Engine ---
     implementation 'org.freemarker:freemarker:2.3.35'
+
+    // --- Transitive pins ---
+    constraints {
+        // via jaudiotagger; 20260719+ fixes the unbounded-number DoS GHSA-ghc9-756g-vrcv (CVE-2026-59171)
+        implementation 'org.json:json:20261213'
+    }
 
     // --- Jackson 3 ---
     implementation platform("tools.jackson:jackson-bom:${property('jackson-bom.version')}")

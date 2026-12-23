@@ -110,6 +110,7 @@ function toSafeFragment(description: string | null | undefined): DocumentFragmen
     ALLOWED_ATTR: ['href'],
     RETURN_DOM_FRAGMENT: true,
   });
+  if (!fragment) return null;
   unwrapLinks(fragment);
   stripAttributes(fragment);
   defangTextNodes(fragment);
