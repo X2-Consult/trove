@@ -9,12 +9,14 @@ import org.booklore.model.dto.BookMetadata;
 import org.booklore.model.dto.BookReview;
 import org.booklore.model.dto.settings.MetadataPublicReviewsSettings;
 import org.booklore.model.entity.BookEntity;
+import org.booklore.model.entity.BookReviewEntity;
 import org.booklore.model.enums.MetadataProvider;
 import org.booklore.repository.BookRepository;
 import org.booklore.repository.BookReviewRepository;
 import org.booklore.service.appsettings.AppSettingService;
 import org.booklore.service.metadata.BookReviewUpdateService;
 import org.booklore.service.metadata.MetadataRefreshService;
+import org.booklore.service.restriction.BookAccessService;
 import jakarta.persistence.EntityNotFoundException;
 import lombok.AllArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -40,6 +42,7 @@ public class BookReviewService {
     private final AppSettingService appSettingService;
     private final MetadataRefreshService metadataRefreshService;
     private final AuthenticationService authenticationService;
+    private final BookAccessService bookAccessService;
 
     /** How long a book whose review sources had nothing for it is left before they're asked again. */
     public static final Duration RECHECK_AFTER = Duration.ofDays(90);
@@ -127,9 +130,10 @@ public class BookReviewService {
 
     @Transactional
     public void delete(Long id) {
-        if (!bookReviewRepository.existsById(id)) {
-            throw new EntityNotFoundException("Review not found: " + id);
-        }
+        BookReviewEntity review = bookReviewRepository.findById(id)
+                .orElseThrow(() -> new EntityNotFoundException("Review not found: " + id));
+        // The endpoint only has the review's ID, so check the book it belongs to here.
+        bookAccessService.assertAccess(review.getBookMetadata().getBookId());
         bookReviewRepository.deleteById(id);
     }
 
@@ -138,13 +142,15 @@ public class BookReviewService {
         BookEntity bookEntity = bookRepository.findById(bookId)
                 .orElseThrow(() -> ApiError.BOOK_NOT_FOUND.createException(bookId));
 
-        bookEntity.getMetadata().getReviews().clear();
-        bookRepository.save(bookEntity);
-
-        bookReviewRepository.deleteByBookMetadataBookId(bookId);
-
         List<BookReview> freshReviews = fetchBookReviews(bookEntity);
-        bookReviewUpdateService.addReviewsToBook(freshReviews, bookEntity.getMetadata());
+        // Replace the book's reviews only when the sources sent some. A blocked or empty fetch
+        // would otherwise leave it with none; deleting them all has its own endpoint.
+        if (!freshReviews.isEmpty()) {
+            bookEntity.getMetadata().getReviews().clear();
+            bookRepository.save(bookEntity);
+            bookReviewRepository.deleteByBookMetadataBookId(bookId);
+            bookReviewUpdateService.addReviewsToBook(freshReviews, bookEntity.getMetadata());
+        }
         bookEntity.getMetadata().setReviewsFetchedAt(Instant.now());
         bookRepository.save(bookEntity);
 

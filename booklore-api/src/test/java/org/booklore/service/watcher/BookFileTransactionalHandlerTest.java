@@ -640,4 +640,48 @@ class BookFileTransactionalHandlerTest {
             verify(libraryProcessingService).processLibraryFiles(anyList(), eq(library));
         }
     }
+
+    @Nested
+    class AllowedFormats {
+
+        @Test
+        void newFileInAFormatTheLibraryDoesNotTakeIsSkipped() {
+            library.setAllowedFormats(new ArrayList<>(List.of(BookFileType.PDF)));
+            when(bookFilePersistenceService.findBookFileByLibraryPathSubPathAndFileName(anyLong(), anyString(), anyString()))
+                    .thenReturn(Optional.empty());
+            when(pendingDeletionPool.matchByHash(anyString())).thenReturn(Optional.empty());
+            when(bookRepository.findByCurrentHashIncludingRecentlyDeleted(anyString(), any())).thenReturn(Optional.empty());
+
+            handler.handleNewBookFile(1L, Path.of("/library/sub/test.epub"));
+
+            verify(libraryProcessingService, never()).processLibraryFiles(any(), any());
+            verify(bookRepository, never()).findFilelessBooksByLibraryId(anyLong());
+        }
+
+        @Test
+        void newFileInAnAllowedFormatIsAdded() {
+            library.setAllowedFormats(new ArrayList<>(List.of(BookFileType.EPUB)));
+            when(bookFilePersistenceService.findBookFileByLibraryPathSubPathAndFileName(anyLong(), anyString(), anyString()))
+                    .thenReturn(Optional.empty());
+            when(pendingDeletionPool.matchByHash(anyString())).thenReturn(Optional.empty());
+            when(bookRepository.findByCurrentHashIncludingRecentlyDeleted(anyString(), any())).thenReturn(Optional.empty());
+            when(bookRepository.findFilelessBooksByLibraryId(1L)).thenReturn(List.of());
+            when(bookRepository.findAllByLibraryPathIdAndFileSubPath(anyLong(), anyString())).thenReturn(List.of());
+
+            handler.handleNewBookFile(1L, Path.of("/library/sub/test.epub"));
+
+            verify(libraryProcessingService).processLibraryFiles(anyList(), eq(library));
+        }
+
+        @Test
+        void newFolderAudiobookIsSkippedWhenTheLibraryDoesNotTakeAudiobooks() {
+            library.setAllowedFormats(new ArrayList<>(List.of(BookFileType.EPUB)));
+            when(pendingDeletionPool.matchByHash(anyString())).thenReturn(Optional.empty());
+
+            handler.handleNewFolderAudiobook(1L, Path.of("/library/sub/audiobook"));
+
+            verify(libraryProcessingService, never()).processLibraryFiles(any(), any());
+            verify(bookAdditionalFileRepository, never()).save(any());
+        }
+    }
 }

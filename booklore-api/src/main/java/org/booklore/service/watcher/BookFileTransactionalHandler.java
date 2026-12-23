@@ -116,6 +116,15 @@ public class BookFileTransactionalHandler {
             return;
         }
 
+        // A scan leaves out formats the library doesn't take (and would later purge them), so a
+        // new file arriving through the watcher is left out the same way.
+        BookFileType incomingType = BookFileExtension.fromFileName(fileName).map(BookFileExtension::getType).orElse(null);
+        if (!isAllowed(libraryEntity, incomingType)) {
+            log.info("[CREATE] File '{}' skipped: library '{}' doesn't take {}", filePath, libraryEntity.getName(), incomingType);
+            notificationService.sendMessageToPermissions(Topic.LOG, LogNotification.info("Skipped file (format not allowed in this library): " + filePath), Set.of(ADMIN, MANAGE_LIBRARY));
+            return;
+        }
+
         var mode = libraryEntity.getOrganizationMode() != null
                 ? libraryEntity.getOrganizationMode() : LibraryOrganizationMode.AUTO_DETECT;
 
@@ -200,6 +209,13 @@ public class BookFileTransactionalHandler {
             return;
         }
 
+        if (!isAllowed(libraryEntity, BookFileType.AUDIOBOOK)) {
+            log.info("[CREATE] Folder audiobook '{}' skipped: library '{}' doesn't take audiobooks", folderPath, libraryEntity.getName());
+            notificationService.sendMessageToPermissions(Topic.LOG,
+                    LogNotification.info("Skipped folder audiobook (audiobooks not allowed in this library): " + folderPath), Set.of(ADMIN, MANAGE_LIBRARY));
+            return;
+        }
+
         BookEntity matchingBook = findMatchingBookForFolderAudiobook(libraryPathEntity.getId(), fileSubPath, folderName);
 
         if (matchingBook != null) {
@@ -227,6 +243,12 @@ public class BookFileTransactionalHandler {
     }
 
     private static final double FUZZY_MATCH_THRESHOLD = 0.85;
+
+    /** No list means every format is allowed, as in a scan. */
+    private static boolean isAllowed(LibraryEntity library, BookFileType type) {
+        List<BookFileType> allowed = library.getAllowedFormats();
+        return allowed == null || allowed.isEmpty() || allowed.contains(type);
+    }
 
     private BookEntity findMatchingFilelessBook(LibraryEntity library, String fileName, LibraryPathEntity fileLibraryPath) {
         List<BookEntity> filelessBooks = bookRepository.findFilelessBooksByLibraryId(library.getId());

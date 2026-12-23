@@ -1,11 +1,14 @@
 package org.booklore.util;
 
 import org.booklore.model.dto.BookMetadata;
+import org.booklore.model.entity.AuthorEntity;
 import org.booklore.model.entity.BookFileEntity;
 import org.booklore.model.entity.BookEntity;
 import org.booklore.model.entity.BookMetadataEntity;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
@@ -1359,5 +1362,39 @@ class PathPatternResolverTest {
         assertEquals("CON_.epub", PathPatternResolver.resolvePattern(BookMetadata.builder().title("CON").build(), "{title}.{extension}", "x.epub"));
         assertEquals("Aux_.epub", PathPatternResolver.resolvePattern(BookMetadata.builder().title("Aux").build(), "{title}", "x.epub"));
         assertEquals("Console.epub", PathPatternResolver.resolvePattern(BookMetadata.builder().title("Console").build(), "{title}.{extension}", "x.epub"));
+    }
+
+    private static String resolveWithAuthor(String authorName, boolean folderBased, String pattern) {
+        BookMetadataEntity metadata = BookMetadataEntity.builder()
+                .title("Example")
+                .authors(List.of(AuthorEntity.builder().name(authorName).build()))
+                .build();
+        BookFileEntity bookFile = BookFileEntity.builder().folderBased(folderBased).fileName("original.m4b").build();
+        BookEntity book = BookEntity.builder().metadata(metadata).build();
+        return PathPatternResolver.resolvePattern(book, bookFile, pattern);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"", ".", ".."})
+    @DisplayName("Dot names can't step a folder-based audiobook out of its folder")
+    void folderBasedDotComponentsAreDropped(String authorName) {
+        assertEquals("Example", resolveWithAuthor(authorName, true, "{authors}/{title}"));
+        assertEquals("Example", resolveWithAuthor(authorName, true, "{authors}/{authors}/{title}"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"", ".", ".."})
+    @DisplayName("Dot names can't step a file out of its folder")
+    void fileDotComponentsAreDropped(String authorName) {
+        String resolved = resolveWithAuthor(authorName, false, "{authors}/{title}");
+        assertFalse(resolved.startsWith(".."), resolved);
+        assertFalse(resolved.contains("/../"), resolved);
+        assertTrue(resolved.startsWith("Example"), resolved);
+    }
+
+    @Test
+    @DisplayName("Names that only start or end with dots are kept")
+    void dottedNamesAreKept() {
+        assertEquals("...And Justice/Example", resolveWithAuthor("...And Justice", true, "{authors}/{title}"));
     }
 }

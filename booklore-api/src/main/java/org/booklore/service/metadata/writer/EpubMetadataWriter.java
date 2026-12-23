@@ -40,6 +40,8 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Comparator;
 import java.util.Objects;
+import java.util.HashSet;
+import java.util.Set;
 import java.util.UUID;
 
 @Slf4j
@@ -87,6 +89,7 @@ public class EpubMetadataWriter implements MetadataWriter {
                 if (StringUtils.isNotBlank(metadata.getSubtitle())) {
                     addSubtitleToTitle(metadataElement, opfDoc, metadata.getSubtitle());
                 }
+                markMainTitle(metadataElement, opfDoc);
             });
             helper.copyDescription(clear != null && clear.isDescription(), val -> replaceAndTrackChange(opfDoc, metadataElement, "description", DC_NS, val, hasChanges));
             helper.copyPublisher(clear != null && clear.isPublisher(), val -> replaceAndTrackChange(opfDoc, metadataElement, "publisher", DC_NS, val, hasChanges));
@@ -812,6 +815,58 @@ public class EpubMetadataWriter implements MetadataWriter {
         }
         // EPUB2: subtitle is stored only via booklore:subtitle metadata (written in addBookloreMetadata).
         // No modification to dc:title is needed — this preserves round-trip fidelity.
+    }
+
+    /**
+     * EPUB3: marks the title Trove wrote as the main one ({@code title-type main}). With a subtitle
+     * there are two dc:title elements, and Kindle (Send to Kindle) can show the wrong one unless
+     * the main title says so. Also drops refinements left pointing at the titles the rewrite
+     * removed, such as an old {@code title-type main} for a title that's gone.
+     */
+    private void markMainTitle(Element metadataElement, Document doc) {
+        if (!isEpub3(doc)) {
+            return;
+        }
+        final String DC_NS = "http://purl.org/dc/elements/1.1/";
+        Set<String> ids = new HashSet<>();
+        NodeList all = doc.getElementsByTagNameNS("*", "*");
+        for (int i = 0; i < all.getLength(); i++) {
+            String id = ((Element) all.item(i)).getAttribute("id");
+            if (!id.isEmpty()) {
+                ids.add(id);
+            }
+        }
+
+        NodeList metas = metadataElement.getElementsByTagNameNS("*", "meta");
+        for (int i = metas.getLength() - 1; i >= 0; i--) {
+            Element meta = (Element) metas.item(i);
+            String refines = meta.getAttribute("refines");
+            if (refines.startsWith("#") && !ids.contains(refines.substring(1))) {
+                meta.getParentNode().removeChild(meta);
+            }
+        }
+
+        // The rewritten main title is the one dc:title without an id (a subtitle always has one).
+        NodeList titles = metadataElement.getElementsByTagNameNS(DC_NS, "title");
+        Element main = null;
+        for (int i = 0; i < titles.getLength(); i++) {
+            Element title = (Element) titles.item(i);
+            if (title.getAttribute("id").isEmpty()) {
+                main = title;
+                break;
+            }
+        }
+        if (main == null) {
+            return;
+        }
+        String mainId = ids.contains("main-title") ? "main-title-" + UUID.randomUUID().toString().substring(0, 8) : "main-title";
+        main.setAttribute("id", mainId);
+        Element typeMeta = doc.createElementNS(OPF_NS, "meta");
+        typeMeta.setPrefix("opf");
+        typeMeta.setAttribute("refines", "#" + mainId);
+        typeMeta.setAttribute("property", "title-type");
+        typeMeta.setTextContent("main");
+        metadataElement.appendChild(typeMeta);
     }
 
     private void addBookloreMetadata(Element metadataElement, Document doc, BookMetadataEntity metadata) {

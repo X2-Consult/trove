@@ -616,4 +616,28 @@ class FileUtilsTest {
         );
         assertTrue(FileUtils.isSeriesFolder(files));
     }
+
+    @org.junit.jupiter.api.Nested
+    class ResolveWithinBase {
+
+        @org.junit.jupiter.api.Test
+        void joinsPathsTheWayPathsGetDoes() {
+            assertEquals(java.nio.file.Paths.get("/library", "Author/Book.epub"),
+                    FileUtils.resolveWithinBase("/library", "Author/Book.epub"));
+            assertEquals(java.nio.file.Paths.get("/library", "/Author/Book.epub"),
+                    FileUtils.resolveWithinBase("/library", "/Author/Book.epub"));
+        }
+
+        @org.junit.jupiter.api.Test
+        void allowsDotsThatStayInside() {
+            assertEquals(java.nio.file.Paths.get("/library", "A/../B/Book.epub"),
+                    FileUtils.resolveWithinBase("/library", "A/../B/Book.epub"));
+        }
+
+        @org.junit.jupiter.params.ParameterizedTest
+        @org.junit.jupiter.params.provider.ValueSource(strings = {"../Book.epub", "A/../../Book.epub", "../library-other/Book.epub"})
+        void refusesPathsThatLeave(String relative) {
+            assertThrows(IllegalArgumentException.class, () -> FileUtils.resolveWithinBase("/library", relative));
+        }
+    }
 }

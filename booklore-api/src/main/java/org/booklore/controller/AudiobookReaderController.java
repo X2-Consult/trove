@@ -19,6 +19,8 @@ import org.springframework.web.bind.annotation.*;
 
 import java.io.IOException;
 import java.nio.file.Path;
+import java.util.Locale;
+import java.util.Set;
 
 @Slf4j
 @RestController
@@ -94,10 +96,35 @@ public class AudiobookReaderController {
 
         String mimeType = audiobookReaderService.getCoverArtMimeType(bookId, bookType);
         HttpHeaders headers = new HttpHeaders();
-        headers.setContentType(MediaType.parseMediaType(mimeType));
+        headers.setContentType(coverMediaType(mimeType));
         headers.setContentLength(coverData.length);
         headers.setCacheControl("public, max-age=86400");
 
         return new ResponseEntity<>(coverData, headers, HttpStatus.OK);
+    }
+
+    private static final Set<String> COVER_IMAGE_TYPES = Set.of(
+            "image/jpeg", "image/png", "image/gif", "image/webp", "image/bmp");
+
+    /**
+     * The type to send embedded cover art as. The type comes from the audio file's own tags, so a
+     * crafted file could claim text/html or image/svg+xml and have the browser run what it holds;
+     * only plain raster image types are passed on, and anything else goes out as a download type.
+     */
+    static MediaType coverMediaType(String mimeType) {
+        if (mimeType != null) {
+            String type = mimeType.trim().toLowerCase(Locale.ROOT);
+            int params = type.indexOf(';');
+            if (params >= 0) {
+                type = type.substring(0, params).trim();
+            }
+            if ("image/jpg".equals(type)) {
+                type = "image/jpeg";
+            }
+            if (COVER_IMAGE_TYPES.contains(type)) {
+                return MediaType.parseMediaType(type);
+            }
+        }
+        return MediaType.APPLICATION_OCTET_STREAM;
     }
 }

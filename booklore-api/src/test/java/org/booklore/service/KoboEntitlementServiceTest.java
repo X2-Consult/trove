@@ -506,17 +506,29 @@ class KoboEntitlementServiceTest {
         @Test
         @DisplayName("Should generate removed entitlements with minimal metadata")
         void generateChangedEntitlements_removed() {
-            BookEntity book = createEpubBookEntity(1L);
-
-            when(bookQueryService.findAllWithMetadataByIds(Set.of(1L))).thenReturn(List.of(book));
-            when(koboCompatibilityService.isBookSupportedForKobo(book)).thenReturn(true);
-
             List<? extends Entitlement> result = koboEntitlementService.generateChangedEntitlements(Set.of(1L), "token1", true);
 
             assertEquals(1, result.size());
             assertTrue(result.getFirst() instanceof ChangedEntitlement);
             ChangedEntitlement changed = (ChangedEntitlement) result.getFirst();
             assertTrue(changed.getChangedEntitlement().getBookEntitlement().getRemoved());
+            assertEquals("1", changed.getChangedEntitlement().getBookEntitlement().getId());
+        }
+
+        @Test
+        @DisplayName("Should still remove books that were deleted from Trove")
+        void generateChangedEntitlements_removedDeletedBooks() {
+            // Deleted books have no rows, so a lookup would find nothing.
+            when(bookQueryService.findAllWithMetadataByIds(anySet())).thenReturn(List.of());
+
+            List<? extends Entitlement> result = koboEntitlementService.generateChangedEntitlements(Set.of(7L, 8L), "token1", true);
+
+            assertEquals(Set.of("7", "8"), result.stream()
+                    .map(e -> ((ChangedEntitlement) e).getChangedEntitlement().getBookEntitlement())
+                    .peek(entitlement -> assertTrue(entitlement.getRemoved()))
+                    .map(BookEntitlement::getId)
+                    .collect(java.util.stream.Collectors.toSet()));
+            verifyNoInteractions(bookQueryService);
         }
 
         @Test

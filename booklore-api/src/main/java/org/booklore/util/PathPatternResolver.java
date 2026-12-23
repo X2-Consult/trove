@@ -367,7 +367,9 @@ public class PathPatternResolver {
                 continue;
             }
             component = portableComponent(component);
-            if (component.isEmpty()) {
+            // "." and ".." would step out of the folder the pattern builds (an author named ".."
+            // on a folder-based audiobook moved it out of the library), so they're dropped.
+            if (component.isEmpty() || ".".equals(component) || "..".equals(component)) {
                 continue;
             }
 

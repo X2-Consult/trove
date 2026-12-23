@@ -3,6 +3,7 @@ package org.booklore.service.file;
 import org.booklore.model.dto.BookMetadata;
 import org.booklore.model.entity.LibraryEntity;
 import org.booklore.service.appsettings.AppSettingService;
+import org.booklore.util.FileUtils;
 import org.booklore.util.PathPatternResolver;
 import lombok.AllArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -10,7 +11,6 @@ import org.apache.commons.io.FilenameUtils;
 import org.springframework.stereotype.Component;
 
 import java.nio.file.Path;
-import java.nio.file.Paths;
 
 @Slf4j
 @Component
@@ -42,6 +42,6 @@ public class FileMovingHelper {
 
     public Path generateNewFilePath(String libraryRootPath, BookMetadata metadata, String pattern, String fileName) {
         String relativePath = PathPatternResolver.resolvePattern(metadata, pattern, FilenameUtils.getName(fileName));
-        return Paths.get(libraryRootPath, relativePath);
+        return FileUtils.resolveWithinBase(libraryRootPath, relativePath);
     }
 }

@@ -110,7 +110,11 @@ public class MagicShelfService {
     }
 
     public MagicShelf getShelf(Long id) {
-        MagicShelfEntity shelf = magicShelfRepository.findById(id).orElseThrow(() -> new IllegalArgumentException("Shelf not found"));
+        // Someone else's private magic shelf is reported exactly like one that doesn't exist.
+        Long userId = authenticationService.getAuthenticatedUser().getId();
+        MagicShelfEntity shelf = magicShelfRepository.findById(id)
+                .filter(found -> found.isPublic() || found.getUserId().equals(userId))
+                .orElseThrow(() -> new IllegalArgumentException("Shelf not found"));
         return toDto(shelf);
     }
 }

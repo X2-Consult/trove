@@ -17,6 +17,7 @@ import org.booklore.repository.UserRepository;
 import lombok.AllArgsConstructor;
 import org.booklore.model.enums.AuditAction;
 import org.booklore.service.audit.AuditService;
+import org.booklore.service.restriction.BookAccessService;
 import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.stereotype.Service;
 
@@ -34,6 +35,7 @@ public class ShelfService {
     private final AuthenticationService authenticationService;
     private final UserRepository userRepository;
     private final AuditService auditService;
+    private final BookAccessService bookAccessService;
 
     public Shelf createShelf(ShelfCreateRequest request) {
         Long userId = getAuthenticatedUserId();
@@ -93,7 +95,9 @@ public class ShelfService {
 
     public List<Book> getShelfBooks(Long shelfId) {
         findShelfByIdOrThrow(shelfId);
-        return bookRepository.findAllWithMetadataByShelfId(shelfId).stream()
+        // A public shelf is readable by everyone, but its books may come from libraries (or carry
+        // content) a reader can't see; only the ones they can are listed.
+        return bookAccessService.filterAccessible(bookRepository.findAllWithMetadataByShelfId(shelfId)).stream()
                 .map(bookMapper::toBook)
                 .toList();
     }

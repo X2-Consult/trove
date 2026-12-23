@@ -17,6 +17,8 @@ import org.booklore.service.appsettings.AppSettingService;
 import org.booklore.service.book.BookReviewService;
 import org.booklore.service.metadata.BookReviewUpdateService;
 import org.booklore.service.metadata.MetadataRefreshService;
+import org.booklore.service.restriction.BookAccessService;
+import org.booklore.exception.ApiError;
 import jakarta.persistence.EntityNotFoundException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -47,6 +49,8 @@ class BookReviewServiceTest {
     private MetadataRefreshService metadataRefreshService;
     @Mock
     private AuthenticationService authenticationService;
+    @Mock
+    private BookAccessService bookAccessService;
 
     private BookReviewService service;
 
@@ -59,7 +63,8 @@ class BookReviewServiceTest {
             bookRepository,
             appSettingService,
             metadataRefreshService,
-            authenticationService
+            authenticationService,
+            bookAccessService
         );
     }
 
@@ -382,27 +387,92 @@ class BookReviewServiceTest {
         assertTrue(result.isEmpty());
     }
 
+    private BookReviewEntity reviewOnBook(long bookId) {
+        BookReviewEntity review = createBookReviewEntity(MetadataProvider.Amazon);
+        review.setBookMetadata(BookMetadataEntity.builder().bookId(bookId).build());
+        return review;
+    }
+
     @Test
     void delete_removesReview_whenReviewExists() {
         Long reviewId = 1L;
 
-        when(bookReviewRepository.existsById(reviewId)).thenReturn(true);
+        when(bookReviewRepository.findById(reviewId)).thenReturn(Optional.of(reviewOnBook(42L)));
 
         service.delete(reviewId);
 
+        verify(bookAccessService).assertAccess(42L);
         verify(bookReviewRepository).deleteById(reviewId);
+    }
+
+    @Test
+    void delete_refuses_whenTheReviewsBookIsOutOfReach() {
+        Long reviewId = 1L;
+
+        when(bookReviewRepository.findById(reviewId)).thenReturn(Optional.of(reviewOnBook(42L)));
+        doThrow(ApiError.FORBIDDEN.createException("no")).when(bookAccessService).assertAccess(42L);
+
+        assertThrows(RuntimeException.class, () -> service.delete(reviewId));
+
+        verify(bookReviewRepository, never()).deleteById(any());
     }
 
     @Test
     void delete_throwsException_whenReviewNotFound() {
         Long reviewId = 1L;
 
-        when(bookReviewRepository.existsById(reviewId)).thenReturn(false);
+        when(bookReviewRepository.findById(reviewId)).thenReturn(Optional.empty());
 
         EntityNotFoundException exception = assertThrows(EntityNotFoundException.class,
             () -> service.delete(reviewId));
 
         assertEquals("Review not found: " + reviewId, exception.getMessage());
         verify(bookReviewRepository, never()).deleteById(reviewId);
+    }
+
+    private BookEntity bookWithReviews(long bookId) {
+        BookMetadataEntity metadata = BookMetadataEntity.builder().bookId(bookId).build();
+        metadata.setReviews(new HashSet<>(Set.of(createBookReviewEntity(MetadataProvider.Amazon))));
+        BookEntity book = new BookEntity();
+        book.setId(bookId);
+        book.setMetadata(metadata);
+        return book;
+    }
+
+    private void reviewSourcesReturn(List<BookReview> reviews) {
+        AppSettings appSettings = new AppSettings();
+        appSettings.setMetadataPublicReviewsSettings(createReviewSettings(true, MetadataProvider.Amazon));
+        when(appSettingService.getAppSettings()).thenReturn(appSettings);
+        BookMetadata fetched = BookMetadata.builder().bookReviews(reviews).build();
+        when(metadataRefreshService.fetchMetadataForBook(anyList(), any(BookEntity.class)))
+            .thenReturn(Map.of(MetadataProvider.Amazon, fetched));
+    }
+
+    @Test
+    void refreshReviews_keepsExistingReviews_whenSourcesSendNone() {
+        BookEntity book = bookWithReviews(5L);
+        when(bookRepository.findById(5L)).thenReturn(Optional.of(book));
+        reviewSourcesReturn(List.of());
+
+        service.refreshReviews(5L);
+
+        assertEquals(1, book.getMetadata().getReviews().size());
+        verify(bookReviewRepository, never()).deleteByBookMetadataBookId(anyLong());
+        verify(bookReviewUpdateService, never()).addReviewsToBook(anyList(), any());
+        assertNotNull(book.getMetadata().getReviewsFetchedAt());
+    }
+
+    @Test
+    void refreshReviews_replacesReviews_whenSourcesSendSome() {
+        BookEntity book = bookWithReviews(5L);
+        when(bookRepository.findById(5L)).thenReturn(Optional.of(book));
+        List<BookReview> fresh = List.of(createBookReview(MetadataProvider.Amazon));
+        reviewSourcesReturn(fresh);
+
+        service.refreshReviews(5L);
+
+        assertTrue(book.getMetadata().getReviews().isEmpty());
+        verify(bookReviewRepository).deleteByBookMetadataBookId(5L);
+        verify(bookReviewUpdateService).addReviewsToBook(fresh, book.getMetadata());
     }
 }

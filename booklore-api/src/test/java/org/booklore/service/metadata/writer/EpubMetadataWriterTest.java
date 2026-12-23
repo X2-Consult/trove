@@ -478,6 +478,72 @@ class EpubMetadataWriterTest {
             assertThat(content).contains("property=\"title-type\"");
             assertThat(content).contains(">subtitle<");
         }
+
+        private List<Element> elements(Document doc, String ns, String name) {
+            NodeList nodes = doc.getElementsByTagNameNS(ns, name);
+            List<Element> list = new java.util.ArrayList<>();
+            for (int i = 0; i < nodes.getLength(); i++) {
+                list.add((Element) nodes.item(i));
+            }
+            return list;
+        }
+
+        @Test
+        @DisplayName("Should mark the main title for Kindle, first and with title-type main")
+        void epub3_shouldMarkMainTitle() throws Exception {
+            String opfContent = """
+                    <?xml version="1.0" encoding="UTF-8"?>
+                    <package xmlns="http://www.idpf.org/2007/opf" version="3.0">
+                        <metadata xmlns:dc="http://purl.org/dc/elements/1.1/">
+                            <dc:title id="t1">Old Title</dc:title>
+                            <meta refines="#t1" property="title-type">main</meta>
+                            <meta refines="#t1" property="file-as">Title, Old</meta>
+                        </metadata>
+                    </package>""";
+
+            metadata.setTitle("Main Title");
+            metadata.setSubtitle("A Great Subtitle");
+
+            File epubFile = createEpubWithOpf(opfContent, "test-epub3-main-title-" + System.nanoTime() + ".epub");
+            writer.saveMetadataToFile(epubFile, metadata, null, new MetadataClearFlags());
+            // A second save must not pile up refinements.
+            metadata.setTitle("Main Title 2");
+            writer.saveMetadataToFile(epubFile, metadata, null, new MetadataClearFlags());
+
+            Document doc = parseOpf(epubFile);
+            List<Element> titles = elements(doc, "http://purl.org/dc/elements/1.1/", "title");
+            assertThat(titles).extracting(Element::getTextContent).containsExactly("Main Title 2", "A Great Subtitle");
+            String mainId = titles.getFirst().getAttribute("id");
+            assertThat(mainId).isNotEmpty();
+
+            List<Element> titleTypes = elements(doc, "*", "meta").stream()
+                    .filter(meta -> "title-type".equals(meta.getAttribute("property")))
+                    .toList();
+            assertThat(titleTypes).extracting(meta -> meta.getAttribute("refines") + "=" + meta.getTextContent())
+                    .containsExactlyInAnyOrder("#" + mainId + "=main",
+                            "#" + titles.get(1).getAttribute("id") + "=subtitle");
+            assertThat(readOpfContent(epubFile)).doesNotContain("#t1").doesNotContain("Title, Old");
+        }
+
+        @Test
+        @DisplayName("Should mark the main title even without a subtitle")
+        void epub3_shouldMarkMainTitleWithoutSubtitle() throws Exception {
+            String opfContent = """
+                    <?xml version="1.0" encoding="UTF-8"?>
+                    <package xmlns="http://www.idpf.org/2007/opf" version="3.0">
+                        <metadata xmlns:dc="http://purl.org/dc/elements/1.1/">
+                            <dc:title>Old Title</dc:title>
+                        </metadata>
+                    </package>""";
+
+            metadata.setTitle("Main Title");
+
+            File epubFile = createEpubWithOpf(opfContent, "test-epub3-main-only-" + System.nanoTime() + ".epub");
+            writer.saveMetadataToFile(epubFile, metadata, null, new MetadataClearFlags());
+
+            String content = readOpfContent(epubFile);
+            assertThat(content).contains(">Main Title<").contains(">main<");
+        }
     }
 
     @Nested

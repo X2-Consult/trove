@@ -136,6 +136,23 @@ class FileMoveHelperTest {
         }
 
         @Test
+        @DisplayName("moveFileWithBackup never replaces a file already in the folder")
+        void moveFileWithBackup_leavesOtherFilesAlone() throws Exception {
+            Path source = tempDir.resolve("original.txt");
+            Files.writeString(source, "original content");
+            Path lookalike = tempDir.resolve("original.txt.tmp_move");
+            Files.writeString(lookalike, "someone else's file");
+
+            Path tempPath = fileMoveHelper.moveFileWithBackup(source);
+
+            assertNotEquals(lookalike, tempPath);
+            assertEquals("someone else's file", Files.readString(lookalike));
+            assertTrue(tempPath.getFileName().toString().startsWith("."), "Backup should be hidden from folder scans");
+            assertFalse(tempPath.getFileName().toString().startsWith(".trove-"), "Backup must not look like a stale SafeFiles temp");
+            assertEquals(tempDir, tempPath.getParent());
+        }
+
+        @Test
         @DisplayName("commitMove moves temp file to final destination")
         void commitMove_movesToFinalDestination() throws Exception {
             Path tempPath = tempDir.resolve("file.txt.tmp_move");

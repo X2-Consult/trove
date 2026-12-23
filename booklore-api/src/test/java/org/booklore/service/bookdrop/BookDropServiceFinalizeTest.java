@@ -1,6 +1,15 @@
 package org.booklore.service.bookdrop;
 
 import org.booklore.config.AppProperties;
+import org.booklore.config.security.service.AuthenticationService;
+import org.booklore.model.dto.BookLoreUser;
+import org.booklore.model.dto.BookMetadata;
+import org.booklore.model.dto.Library;
+import org.booklore.model.dto.response.BookdropFileResult;
+import org.booklore.model.dto.response.BookdropFinalizeResult;
+import org.booklore.model.entity.BookdropFileEntity;
+import org.booklore.model.entity.LibraryEntity;
+import org.booklore.model.entity.LibraryPathEntity;
 import org.booklore.model.dto.request.BookdropFinalizeRequest;
 import org.booklore.repository.BookdropFileRepository;
 import org.booklore.repository.LibraryRepository;
@@ -17,6 +26,9 @@ import tools.jackson.databind.ObjectMapper;
 
 import java.util.Collections;
 import java.util.List;
+import java.util.Optional;
+
+import static org.assertj.core.api.Assertions.assertThat;
 
 import static org.mockito.Mockito.*;
 
@@ -43,6 +55,8 @@ class BookDropServiceFinalizeTest {
     private BookdropNotificationService bookdropNotificationService;
     @Mock
     private KoboAutoShelfService koboAutoShelfService;
+    @Mock
+    private AuthenticationService authenticationService;
 
     @InjectMocks
     private BookDropService bookDropService;
@@ -79,5 +93,62 @@ class BookDropServiceFinalizeTest {
 
         verify(bookdropFileRepository).findAllExcludingIdsFlat(List.of(3L));
         verify(bookdropFileRepository, never()).findAllIds();
+    }
+
+    private BookLoreUser user(boolean admin, Long... libraryIds) {
+        BookLoreUser.UserPermissions permissions = new BookLoreUser.UserPermissions();
+        permissions.setAdmin(admin);
+        BookLoreUser user = new BookLoreUser();
+        user.setId(9L);
+        user.setPermissions(permissions);
+        user.setAssignedLibraries(java.util.Arrays.stream(libraryIds)
+                .map(id -> Library.builder().id(id).build())
+                .toList());
+        return user;
+    }
+
+    /** One bookdrop file, sent to library 5, whose only path (10) doesn't match the requested 11. */
+    private BookdropFinalizeResult finalizeOneFileIntoLibrary5() {
+        BookdropFileEntity file = BookdropFileEntity.builder().id(1L).fileName("book.epub").filePath("/drop/book.epub").build();
+        when(bookdropFileRepository.findAllById(anyList())).thenReturn(List.of(file));
+        LibraryEntity library = LibraryEntity.builder().id(5L).name("Private")
+                .libraryPaths(List.of(LibraryPathEntity.builder().id(10L).path("/lib").build()))
+                .build();
+        when(libraryRepository.findById(5L)).thenReturn(Optional.of(library));
+
+        BookdropFinalizeRequest.BookdropFinalizeFile fileRequest = new BookdropFinalizeRequest.BookdropFinalizeFile();
+        fileRequest.setFileId(1L);
+        fileRequest.setLibraryId(5L);
+        fileRequest.setPathId(11L);
+        fileRequest.setMetadata(new BookMetadata());
+        BookdropFinalizeRequest request = new BookdropFinalizeRequest();
+        request.setSelectAll(false);
+        request.setFiles(List.of(fileRequest));
+        return bookDropService.finalizeImport(request);
+    }
+
+    @Test
+    void finalizeImport_refusesALibraryTheUserIsNotAssignedTo() {
+        when(authenticationService.getAuthenticatedUser()).thenReturn(user(false, 2L));
+
+        BookdropFinalizeResult result = finalizeOneFileIntoLibrary5();
+
+        assertThat(result.getFailed()).isEqualTo(1);
+        assertThat(result.getResults()).extracting(BookdropFileResult::getMessage)
+                .containsExactly("You aren't assigned to the chosen library");
+        verifyNoInteractions(fileMovingHelper);
+    }
+
+    @Test
+    void finalizeImport_letsAnAssignedUserAndAnAdminThrough() {
+        // Both get past the access check to the path lookup, which fails on the unknown path 11.
+        when(authenticationService.getAuthenticatedUser()).thenReturn(user(false, 5L), user(true));
+
+        for (int i = 0; i < 2; i++) {
+            BookdropFinalizeResult result = finalizeOneFileIntoLibrary5();
+            assertThat(result.getFailed()).isEqualTo(1);
+            assertThat(result.getResults()).isEmpty();
+        }
+        verify(authenticationService, times(2)).getAuthenticatedUser();
     }
 }

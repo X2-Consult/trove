@@ -51,6 +51,21 @@ public class FileUtils {
         return book.getPrimaryFile().getFilePath();
     }
 
+    /**
+     * {@code relativePath} joined onto {@code basePath} (a leading slash doesn't make it absolute),
+     * refusing a result that ".." would take outside it. Returned as joined, not normalised, so
+     * callers comparing it with stored paths see the same form as before.
+     */
+    public Path resolveWithinBase(String basePath, String relativePath) {
+        Path base = Path.of(basePath);
+        Path resolved = Path.of(basePath, relativePath);
+        Path normalizedBase = base.toAbsolutePath().normalize();
+        if (!resolved.toAbsolutePath().normalize().startsWith(normalizedBase)) {
+            throw new IllegalArgumentException("Path '" + relativePath + "' leaves the library folder " + basePath);
+        }
+        return resolved;
+    }
+
     public String getRelativeSubPath(String basePath, Path fullFilePath) {
         return Optional.ofNullable(Path.of(basePath)
                         .relativize(fullFilePath)

@@ -66,32 +66,11 @@ public class KoboEntitlementService {
     }
 
     public List<? extends Entitlement> generateChangedEntitlements(Set<Long> bookIds, String token, boolean removed) {
+        if (removed) {
+            return generateRemovedEntitlements(bookIds);
+        }
 
         List<BookEntity> books = bookQueryService.findAllWithMetadataByIds(bookIds);
-
-
-        if (removed) {
-            return books.stream()
-                    .filter(koboCompatibilityService::isBookSupportedForKobo)
-                    .map(book -> {
-                        KoboBookMetadata metadata = KoboBookMetadata.builder()
-                                .coverImageId(book.getBookCoverHash())
-                                .crossRevisionId(String.valueOf(book.getId()))
-                                .entitlementId(String.valueOf(book.getId()))
-                                .revisionId(String.valueOf(book.getId()))
-                                .workId(String.valueOf(book.getId()))
-                                .title(String.valueOf(book.getId()))
-                                .build();
-
-                        return ChangedEntitlement.builder()
-                                .changedEntitlement(BookEntitlementContainer.builder()
-                                        .bookEntitlement(buildBookEntitlement(book, removed))
-                                        .bookMetadata(metadata)
-                                        .build())
-                                .build();
-                    })
-                    .collect(Collectors.toList());
-        }
         return books.stream()
                 .filter(bookEntity -> bookEntity.getPrimaryBookFile() != null && bookEntity.getPrimaryBookFile().getBookType() == BookFileType.EPUB)
                 .map(book -> ChangedProductMetadata.builder()
@@ -101,6 +80,45 @@ public class KoboEntitlementService {
                                 .build())
                         .build())
                 .collect(Collectors.toList());
+    }
+
+    /**
+     * Tells the Kobo to drop these books. Built from the IDs alone: a book deleted from Trove has
+     * no row left to load, and looking them up used to skip exactly those, so they stayed on the
+     * device for good.
+     */
+    public List<ChangedEntitlement> generateRemovedEntitlements(Set<Long> bookIds) {
+        return bookIds.stream()
+                .map(bookId -> {
+                    String id = String.valueOf(bookId);
+                    KoboBookMetadata metadata = KoboBookMetadata.builder()
+                            .crossRevisionId(id)
+                            .entitlementId(id)
+                            .revisionId(id)
+                            .workId(id)
+                            .title(id)
+                            .build();
+                    return ChangedEntitlement.builder()
+                            .changedEntitlement(BookEntitlementContainer.builder()
+                                    .bookEntitlement(buildRemovedBookEntitlement(id))
+                                    .bookMetadata(metadata)
+                                    .build())
+                            .build();
+                })
+                .collect(Collectors.toList());
+    }
+
+    private BookEntitlement buildRemovedBookEntitlement(String id) {
+        String now = getCurrentUtc().toString();
+        return BookEntitlement.builder()
+                .activePeriod(BookEntitlement.ActivePeriod.builder().from(now).build())
+                .removed(true)
+                .status("Active")
+                .crossRevisionId(id)
+                .revisionId(id)
+                .id(id)
+                .lastModified(now)
+                .build();
     }
 
     public List<ChangedReadingState> generateChangedReadingStates(List<UserBookProgressEntity> progressEntries) {

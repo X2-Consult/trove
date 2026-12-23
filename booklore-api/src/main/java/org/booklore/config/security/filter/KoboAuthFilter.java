@@ -59,6 +59,12 @@ public class KoboAuthFilter extends OncePerRequestFilter {
         }
 
         var userToken = userTokenOpt.get();
+        if (!userToken.isSyncEnabled()) {
+            // Turning Kobo sync off is how a user cuts their devices off, so the token stops working.
+            log.warn("KOBO token used while Kobo sync is turned off for user {}", userToken.getUserId());
+            response.sendError(HttpServletResponse.SC_UNAUTHORIZED, "Kobo sync is turned off");
+            return;
+        }
         var userOpt = userRepository.findById(userToken.getUserId());
 
         if (userOpt.isEmpty()) {

@@ -1,7 +1,11 @@
 package org.booklore.service;
 
 import org.booklore.config.security.service.AuthenticationService;
+import org.booklore.mapper.BookMapper;
 import org.booklore.mapper.ShelfMapper;
+import org.booklore.model.dto.Book;
+import org.booklore.model.entity.BookEntity;
+import org.booklore.service.restriction.BookAccessService;
 import org.booklore.service.audit.AuditService;
 import org.booklore.model.dto.BookLoreUser;
 import org.booklore.model.dto.Shelf;
@@ -20,6 +24,7 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import java.util.List;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -41,6 +46,10 @@ class ShelfServiceTest {
     private UserRepository userRepository;
     @Mock
     private AuditService auditService;
+    @Mock
+    private BookMapper bookMapper;
+    @Mock
+    private BookAccessService bookAccessService;
 
     @InjectMocks
     private ShelfService shelfService;
@@ -189,5 +198,19 @@ class ShelfServiceTest {
         ShelfEntity saved = captor.getValue();
         assertEquals("<svg>...</svg>", saved.getIcon());
         assertEquals(IconType.CUSTOM_SVG, saved.getIconType());
+    }
+
+    @Test
+    void getShelfBooks_listsOnlyTheBooksTheReaderCanSee() {
+        BookEntity visible = BookEntity.builder().id(1L).build();
+        BookEntity hidden = BookEntity.builder().id(2L).build();
+        Book visibleDto = Book.builder().id(1L).build();
+        when(shelfRepository.findById(7L)).thenReturn(Optional.of(ShelfEntity.builder().id(7L).isPublic(true).build()));
+        when(bookRepository.findAllWithMetadataByShelfId(7L)).thenReturn(List.of(visible, hidden));
+        when(bookAccessService.filterAccessible(List.of(visible, hidden))).thenReturn(List.of(visible));
+        when(bookMapper.toBook(visible)).thenReturn(visibleDto);
+
+        assertEquals(List.of(visibleDto), shelfService.getShelfBooks(7L));
+        verify(bookMapper, never()).toBook(hidden);
     }
 }

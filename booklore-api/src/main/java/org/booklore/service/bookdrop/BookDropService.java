@@ -3,11 +3,13 @@ package org.booklore.service.bookdrop;
 import lombok.AllArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.booklore.config.AppProperties;
+import org.booklore.config.security.service.AuthenticationService;
 import org.booklore.exception.ApiError;
 import org.booklore.mapper.BookdropFileMapper;
 import org.booklore.model.FileProcessResult;
 import org.booklore.model.MetadataUpdateContext;
 import org.booklore.model.MetadataUpdateWrapper;
+import org.booklore.model.dto.BookLoreUser;
 import org.booklore.model.dto.BookMetadata;
 import org.booklore.model.dto.BookdropFile;
 import org.booklore.model.dto.BookdropFileNotification;
@@ -75,6 +77,7 @@ public class BookDropService {
     private final MonitoringRegistrationService monitoringRegistrationService;
     private final KoboAutoShelfService koboAutoShelfService;
     private final BookdropMetadataService bookdropMetadataService;
+    private final AuthenticationService authenticationService;
 
     private static final int CHUNK_SIZE = 100;
 
@@ -377,9 +380,26 @@ public class BookDropService {
         return new FileProcessingContext(libraryId, pathId, metadata);
     }
 
+    /** Admins can import into any library; everyone else only into the libraries assigned to them. */
+    private boolean canImportInto(LibraryEntity library) {
+        BookLoreUser user = authenticationService.getAuthenticatedUser();
+        if (user == null || user.getPermissions() == null) {
+            return false;
+        }
+        if (user.getPermissions().isAdmin()) {
+            return true;
+        }
+        return user.getAssignedLibraries() != null && user.getAssignedLibraries().stream()
+                .anyMatch(assigned -> library.getId().equals(assigned.getId()));
+    }
+
     private BookdropFileResult moveFile(long libraryId, long pathId, BookMetadata metadata, BookdropFileEntity bookdropFile) {
         LibraryEntity library = libraryRepository.findById(libraryId)
                 .orElseThrow(() -> ApiError.LIBRARY_NOT_FOUND.createException(libraryId));
+
+        if (!canImportInto(library)) {
+            return failureResult(bookdropFile.getFileName(), "You aren't assigned to the chosen library");
+        }
 
         LibraryPathEntity path = library.getLibraryPaths().stream()
                 .filter(p -> p.getId().equals(pathId))

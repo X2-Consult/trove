@@ -191,4 +191,32 @@ class MagicShelfServiceTest {
         assertNull(result.getIcon());
         assertNull(result.getIconType());
     }
+
+    private MagicShelfEntity magicShelf(long ownerId, boolean isPublic) {
+        MagicShelfEntity shelf = new MagicShelfEntity();
+        shelf.setId(5L);
+        shelf.setName("Theirs");
+        shelf.setUserId(ownerId);
+        shelf.setPublic(isPublic);
+        shelf.setFilterJson("{}");
+        return shelf;
+    }
+
+    @Test
+    void getShelf_returnsTheUsersOwnAndPublicShelves() {
+        when(authenticationService.getAuthenticatedUser()).thenReturn(user);
+        when(magicShelfRepository.findById(5L)).thenReturn(Optional.of(magicShelf(1L, false)), Optional.of(magicShelf(2L, true)));
+
+        assertEquals("Theirs", magicShelfService.getShelf(5L).getName());
+        assertEquals("Theirs", magicShelfService.getShelf(5L).getName());
+    }
+
+    @Test
+    void getShelf_hidesAnotherUsersPrivateShelf() {
+        when(authenticationService.getAuthenticatedUser()).thenReturn(user);
+        when(magicShelfRepository.findById(5L)).thenReturn(Optional.of(magicShelf(2L, false)));
+
+        IllegalArgumentException e = assertThrows(IllegalArgumentException.class, () -> magicShelfService.getShelf(5L));
+        assertEquals("Shelf not found", e.getMessage());
+    }
 }

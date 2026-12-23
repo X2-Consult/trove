@@ -1,9 +1,11 @@
 package org.booklore.service.bookdrop;
 
 import org.booklore.config.AppProperties;
+import org.booklore.config.security.service.AuthenticationService;
 import org.booklore.mapper.BookdropFileMapper;
 import org.booklore.model.FileProcessResult;
 import org.booklore.model.dto.Book;
+import org.booklore.model.dto.BookLoreUser;
 import org.booklore.model.dto.BookMetadata;
 import org.booklore.model.dto.BookdropFile;
 import org.booklore.model.dto.BookdropFileNotification;
@@ -87,6 +89,8 @@ class BookDropServiceTest {
     private FileMovingHelper fileMovingHelper;
     @Mock
     private KoboAutoShelfService koboAutoShelfService;
+    @Mock
+    private AuthenticationService authenticationService;
 
     @InjectMocks
     private BookDropService bookDropService;
@@ -100,6 +104,13 @@ class BookDropServiceTest {
 
     @BeforeEach
     void setUp() throws IOException {
+        // Imports are made by an admin unless a test says otherwise (see BookDropServiceFinalizeTest).
+        BookLoreUser.UserPermissions adminPermissions = new BookLoreUser.UserPermissions();
+        adminPermissions.setAdmin(true);
+        BookLoreUser admin = new BookLoreUser();
+        admin.setPermissions(adminPermissions);
+        when(authenticationService.getAuthenticatedUser()).thenReturn(admin);
+
         LibraryPathEntity libraryPathEntity = new LibraryPathEntity();
         libraryPathEntity.setId(1L);
         libraryPathEntity.setPath(tempDir.toString());

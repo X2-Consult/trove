@@ -6,6 +6,7 @@ import org.booklore.model.entity.LibraryEntity;
 import org.booklore.model.entity.LibraryPathEntity;
 import org.booklore.service.appsettings.AppSettingService;
 import org.booklore.service.monitoring.MonitoringRegistrationService;
+import org.booklore.util.FileUtils;
 import org.booklore.util.PathPatternResolver;
 import org.booklore.util.SafeFiles;
 import lombok.AllArgsConstructor;
@@ -18,9 +19,11 @@ import java.nio.file.AccessDeniedException;
 import java.nio.file.DirectoryNotEmptyException;
 import java.nio.file.FileSystemException;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.security.SecureRandom;
 import java.util.HashSet;
 import java.util.Set;
 
@@ -32,6 +35,7 @@ public class FileMoveHelper {
     private final MonitoringRegistrationService monitoringRegistrationService;
     private final AppSettingService appSettingService;
 
+    private static final SecureRandom RANDOM = new SecureRandom();
     private static final int MAX_ATTEMPTS = 3;
     private static final long RETRY_DELAY_MS = 100;
     private static final Set<Class<? extends Exception>> RETRYABLE_EXCEPTIONS = Set.of(
@@ -81,10 +85,23 @@ public class FileMoveHelper {
             throw new NoSuchFileException(source.toString(), null, "Source file not accessible after retries");
         }
 
-        Path tempPath = source.resolveSibling(source.getFileName().toString() + ".tmp_move");
+        Path tempPath = backupPathFor(source);
         log.info("Moving file from {} to temporary location {}", source, tempPath);
         executeWithRetry(() -> SafeFiles.move(source, tempPath));
         return tempPath;
+    }
+
+    /**
+     * A name for a file's backup during a move that nothing else uses, so the move can't replace
+     * an unrelated file. Hidden, so folder scans skip it, and not SafeFiles' ".trove-" prefix,
+     * whose leftover-file cleanup would delete it.
+     */
+    static Path backupPathFor(Path source) {
+        Path candidate;
+        do {
+            candidate = source.resolveSibling(".move-" + Long.toUnsignedString(RANDOM.nextLong(), 36) + ".tmp_move");
+        } while (Files.exists(candidate, LinkOption.NOFOLLOW_LINKS));
+        return candidate;
     }
 
     public void commitMove(Path tempPath, Path target) throws IOException {
@@ -163,8 +180,7 @@ public class FileMoveHelper {
         if (newRelativePathStr.startsWith("/") || newRelativePathStr.startsWith("\\")) {
             newRelativePathStr = newRelativePathStr.substring(1);
         }
-        String path = libraryPathEntity.getPath();
-        return Paths.get(path, newRelativePathStr);
+        return FileUtils.resolveWithinBase(libraryPathEntity.getPath(), newRelativePathStr);
     }
 
     public Path generateNewFilePath(BookEntity book, BookFileEntity bookFile, LibraryPathEntity libraryPathEntity, String pattern) {
@@ -172,8 +188,7 @@ public class FileMoveHelper {
         if (newRelativePathStr.startsWith("/") || newRelativePathStr.startsWith("\\")) {
             newRelativePathStr = newRelativePathStr.substring(1);
         }
-        String path = libraryPathEntity.getPath();
-        return Paths.get(path, newRelativePathStr);
+        return FileUtils.resolveWithinBase(libraryPathEntity.getPath(), newRelativePathStr);
     }
 
     public void deleteEmptyParentDirsUpToLibraryFolders(Path currentDir, Set<Path> libraryRoots) {

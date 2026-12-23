@@ -44,6 +44,7 @@ import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Collectors;
 import org.booklore.service.audit.AuditService;
+import org.booklore.service.restriction.BookAccessService;
 import org.booklore.service.book.ExactFileDeduplicator;
 
 @Slf4j
@@ -88,6 +89,7 @@ public class LibraryService {
     private final AuthenticationService authenticationService;
     private final UserRepository userRepository;
     private final AuditService auditService;
+    private final BookAccessService bookAccessService;
 
     @Transactional
     @EventListener(ApplicationReadyEvent.class)
@@ -315,13 +317,15 @@ public class LibraryService {
     public Book getBook(long libraryId, long bookId) {
         libraryRepository.findById(libraryId).orElseThrow(() -> ApiError.LIBRARY_NOT_FOUND.createException(libraryId));
         BookEntity bookEntity = bookRepository.findBookByIdAndLibraryId(bookId, libraryId).orElseThrow(() -> ApiError.BOOK_NOT_FOUND.createException(bookId));
+        // The controller checks the library; this adds the user's content restrictions.
+        bookAccessService.assertAccess(bookEntity);
         return bookMapper.toBook(bookEntity);
     }
 
     public List<Book> getBooks(long libraryId) {
         libraryRepository.findById(libraryId).orElseThrow(() -> ApiError.LIBRARY_NOT_FOUND.createException(libraryId));
         List<BookEntity> bookEntities = bookRepository.findAllWithMetadataByLibraryId(libraryId);
-        return bookEntities.stream().map(bookMapper::toBook).toList();
+        return bookAccessService.filterAccessible(bookEntities).stream().map(bookMapper::toBook).toList();
     }
 
     public Library setFileNamingPattern(long libraryId, String pattern) {
