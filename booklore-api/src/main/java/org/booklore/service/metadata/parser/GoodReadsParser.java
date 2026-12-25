@@ -1,5 +1,6 @@
 package org.booklore.service.metadata.parser;
 
+import org.booklore.service.metadata.BoxSets;
 import org.booklore.model.dto.AuthorSearchResult;
 import org.booklore.model.dto.Book;
 import org.booklore.model.dto.BookMetadata;
@@ -90,9 +91,10 @@ public class GoodReadsParser implements BookParser, DetailedMetadataProvider {
         }
 
         String wantedTitle = fetchMetadataRequest.getTitle();
+        boolean boxSet = BoxSets.isMarked(book);
         BookMetadata byIsbn = fetchByIsbn(fetchMetadataRequest.getIsbn());
         if (byIsbn != null) {
-            if (isWantedBook(wantedTitle, byIsbn)) {
+            if (isWantedBook(wantedTitle, byIsbn, boxSet)) {
                 return byIsbn;
             }
             // The stored ISBN may belong to another book (copied from a bundle or sibling).
@@ -106,7 +108,7 @@ public class GoodReadsParser implements BookParser, DetailedMetadataProvider {
             List<BookMetadata> fetched = fetchMetadataFromTargets(List.of(target));
             if (fetched.isEmpty()) continue;
             BookMetadata candidate = fetched.getFirst();
-            if (isWantedBook(wantedTitle, candidate)) {
+            if (isWantedBook(wantedTitle, candidate, boxSet)) {
                 return candidate;
             }
             log.info("GoodReads: skipping {} \"{}\", not \"{}\"", target.id(),
@@ -115,8 +117,8 @@ public class GoodReadsParser implements BookParser, DetailedMetadataProvider {
         return null;
     }
 
-    private static boolean isWantedBook(String wantedTitle, BookMetadata candidate) {
-        return TitleMatcher.matches(wantedTitle, TitleMatcher.fullTitle(candidate.getTitle(), candidate.getSubtitle()));
+    private static boolean isWantedBook(String wantedTitle, BookMetadata candidate, boolean boxSet) {
+        return TitleMatcher.matches(wantedTitle, TitleMatcher.fullTitle(candidate.getTitle(), candidate.getSubtitle()), boxSet);
     }
 
     private String getExistingGoodreadsId(Book book) {

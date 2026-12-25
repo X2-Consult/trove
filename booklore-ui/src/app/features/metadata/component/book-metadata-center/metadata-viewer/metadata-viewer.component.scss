@@ -138,6 +138,18 @@
   }
 }
 
+.box-set-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: 0.8rem;
+  color: var(--text-secondary-color);
+
+  .pi {
+    font-size: 0.75rem;
+  }
+}
+
 .series-link {
   color: var(--primary-color);
   cursor: pointer;

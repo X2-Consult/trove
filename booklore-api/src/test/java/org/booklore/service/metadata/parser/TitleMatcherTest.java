@@ -74,4 +74,24 @@ class TitleMatcherTest {
         assertThat(TitleMatcher.matches(null, "Anything")).isTrue();
         assertThat(TitleMatcher.matches("Anything", " ")).isTrue();
     }
+
+    @Test
+    void boxSetWhoseTitleDoesNotSaySoMatchesBoxSetsOnly() {
+        String wanted = "Princess Leia Orgasma: Galactic Slut";
+        String boxSet = "Princess Leia Orgasma: Galactic Slut - Box Set Books 1-3";
+
+        assertThat(TitleMatcher.matches(wanted, boxSet)).isFalse();
+        assertThat(TitleMatcher.matches(wanted, boxSet, true)).isTrue();
+        assertThat(TitleMatcher.matches(wanted, "Princess Leia Orgasma: Galactic Slut", true)).isTrue();
+        assertThat(TitleMatcher.matches("Shaolin Sluts", "Shaolin Sluts: Spanking", true)).isFalse();
+    }
+
+    @Test
+    void boxSetsAreComparedByNameNotByTheirBoxSetWording() {
+        assertThat(TitleMatcher.matches("His Obsession: Box Set",
+                "Cuckolded by his High School Sweetheart Volume Four: Box Set of Parts 10 - 12")).isFalse();
+        assertThat(TitleMatcher.matches("G.I. Ho: Books 1 - 3", "G.I. Ho: Sex Toys of The Countess - Books 1-3")).isTrue();
+        assertThat(TitleMatcher.matches("His Obsession: Box Set", "His Obsession: The Complete Series")).isTrue();
+        assertThat(TitleMatcher.matches("Box Set", "Box Set")).isTrue();
+    }
 }

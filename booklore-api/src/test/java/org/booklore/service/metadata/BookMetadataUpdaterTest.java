@@ -1011,6 +1011,59 @@ class BookMetadataUpdaterTest {
     }
 
     @Nested
+    class BoxSetUpdates {
+
+        private void save(BookMetadata newMeta, MetadataReplaceMode mode, MetadataClearFlags clear) {
+            MetadataUpdateContext context = buildContext(newMeta, mode);
+            if (clear != null) context.getMetadataUpdateWrapper().setClearFlags(clear);
+            try (MockedStatic<MetadataChangeDetector> mcd = mockStatic(MetadataChangeDetector.class)) {
+                mockSettingsAndChangeDetector(mcd, true, true);
+                updater.setBookMetadata(context);
+            }
+        }
+
+        @Test
+        void aYesOrNoIsSaved() {
+            save(BookMetadata.builder().title("T").boxSet(true).build(), MetadataReplaceMode.REPLACE_ALL, null);
+            assertThat(metadataEntity.getBoxSet()).isTrue();
+
+            save(BookMetadata.builder().title("T").boxSet(false).build(), MetadataReplaceMode.REPLACE_MISSING, null);
+            assertThat(metadataEntity.getBoxSet()).isFalse();
+        }
+
+        @Test
+        void aRefreshThatDoesNotSayKeepsIt() {
+            // Providers don't say, so replacing every field mustn't undo it.
+            metadataEntity.setBoxSet(true);
+            save(BookMetadata.builder().title("T").build(), MetadataReplaceMode.REPLACE_ALL, null);
+            assertThat(metadataEntity.getBoxSet()).isTrue();
+        }
+
+        @Test
+        void clearingMakesItUndecided() {
+            metadataEntity.setBoxSet(true);
+            MetadataClearFlags clear = new MetadataClearFlags();
+            clear.setBoxSet(true);
+            save(BookMetadata.builder().title("T").build(), MetadataReplaceMode.REPLACE_ALL, clear);
+            assertThat(metadataEntity.getBoxSet()).isNull();
+        }
+
+        @Test
+        void lockedIsKept() {
+            metadataEntity.setBoxSet(false);
+            metadataEntity.setBoxSetLocked(true);
+            save(BookMetadata.builder().title("T").boxSet(true).boxSetLocked(true).build(), MetadataReplaceMode.REPLACE_ALL, null);
+            assertThat(metadataEntity.getBoxSet()).isFalse();
+        }
+
+        @Test
+        void theLockIsSaved() {
+            save(BookMetadata.builder().title("T").boxSetLocked(true).build(), MetadataReplaceMode.REPLACE_ALL, null);
+            assertThat(metadataEntity.getBoxSetLocked()).isTrue();
+        }
+    }
+
+    @Nested
     class AudiobookMetadataUpdates {
 
         @Test

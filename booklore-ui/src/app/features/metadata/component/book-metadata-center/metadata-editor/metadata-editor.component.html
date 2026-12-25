@@ -420,6 +420,19 @@
                 }
               </div>
             </div>
+
+            <div class="field-group small-field">
+              <label for="boxSet">{{ t('boxSet') }} <i class="pi pi-info-circle" [pTooltip]="t('boxSetTooltip')" tooltipPosition="top"></i></label>
+              <div class="field-with-lock">
+                <p-select inputId="boxSet" formControlName="boxSet" [options]="booleanOptions" optionLabel="label" optionValue="value" appendTo="body"></p-select>
+                @if (!book.metadata!['boxSetLocked']) {
+                  <p-button icon="pi pi-lock-open" [outlined]="true" (onClick)="toggleLock('boxSet')" severity="success"></p-button>
+                }
+                @if (book.metadata!['boxSetLocked']) {
+                  <p-button icon="pi pi-lock" [outlined]="true" (onClick)="toggleLock('boxSet')" severity="warn"></p-button>
+                }
+              </div>
+            </div>
             <div class="field-group small-field">
               <label>{{ t('publicReviews') }}</label>
               <div class="field-with-lock">

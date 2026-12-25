@@ -11,7 +11,7 @@ import java.util.regex.Pattern;
  *
  * Two titles match when most of the words agree, every number in the wanted title appears in the
  * candidate ("Part Three" never matches "Part Two"), and either both or neither are collections
- * (bundles, omnibuses, box sets, "Books 1-5").
+ * (bundles, omnibuses, box sets, "Books 1-5"), or the wanted book is known to be one.
  */
 public final class TitleMatcher {
 
@@ -58,6 +58,16 @@ public final class TitleMatcher {
      * either side can't be judged and counts as a match, so callers keep their old behaviour.
      */
     public static boolean matches(String wanted, String candidate) {
+        return matches(wanted, candidate, false);
+    }
+
+    /**
+     * {@link #matches(String, String)} for a book known to be a box set ({@code wantedIsBoxSet}),
+     * whose title may not say so: "Ember Coast: The Long Tide" is a box set whose store title is
+     * "Ember Coast: The Long Tide - Box Set Books 1-3". Such a book matches box
+     * sets and not its single books.
+     */
+    public static boolean matches(String wanted, String candidate, boolean wantedIsBoxSet) {
         if (wanted == null || wanted.isBlank() || candidate == null || candidate.isBlank()) {
             return true;
         }
@@ -66,15 +76,27 @@ public final class TitleMatcher {
         if (w.isEmpty() || c.isEmpty()) return true;
         if (w.equals(c)) return true;
 
-        if (isCollection(w) != isCollection(c)) return false;
+        boolean collection = wantedIsBoxSet || isCollection(w);
+        if (collection != isCollection(c)) return false;
+        if (collection) {
+            // Compare what the box sets are called, not that they're box sets: "His Promise: Box Set"
+            // isn't "Married to His High School Sweetheart: Box Set of Parts 10 - 12".
+            String wName = withoutCollectionWording(w);
+            String cName = withoutCollectionWording(c);
+            if (!wName.isEmpty() && !cName.isEmpty()) return wordsMatch(wName, cName);
+        }
         return wordsMatch(w, c);
+    }
+
+    private static String withoutCollectionWording(String normalized) {
+        return COLLECTION.matcher(normalized).replaceAll(" ").replaceAll(" {2,}", " ").trim();
     }
 
     /**
      * For a book of the series {@code seriesName}: true unless what's left of the two titles
      * without the series name differs. Siblings share the series name, which can be most of their
-     * titles, so "Princess Leia Orgasma: Galactic Slut" passes {@link #matches} against
-     * "Princess Leia Orgasma: Forest Slut" but not this. When a title is the series name alone, or
+     * titles, so "Ember Coast Chronicles: Low Water" passes {@link #matches} against
+     * "Ember Coast Chronicles: Salt Water" but not this. When a title is the series name alone, or
      * doesn't contain it, there's nothing to compare and this is true.
      */
     public static boolean restMatchesWithout(String seriesName, String wanted, String candidate) {

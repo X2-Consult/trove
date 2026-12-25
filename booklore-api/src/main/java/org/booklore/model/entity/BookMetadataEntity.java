@@ -1,6 +1,7 @@
 package org.booklore.model.entity;
 
 import org.booklore.util.BookUtils;
+import org.booklore.service.metadata.BoxSets;
 import org.booklore.util.DescriptionFormatter;
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import jakarta.persistence.*;
@@ -326,6 +327,17 @@ public class BookMetadataEntity {
     @Column(name = "abridged")
     private Boolean abridged;
 
+    /**
+     * Holds several books: a box set, omnibus or bundle. Null until decided; see BoxSets for when
+     * Trove decides it, which only ever turns null into true.
+     */
+    @Column(name = "box_set")
+    private Boolean boxSet;
+
+    @Column(name = "box_set_locked")
+    @Builder.Default
+    private Boolean boxSetLocked = Boolean.FALSE;
+
     @Column(name = "reviews_locked")
     @Builder.Default
     private Boolean reviewsLocked = Boolean.FALSE;
@@ -370,7 +382,15 @@ public class BookMetadataEntity {
     public void updateSearchText() {
         trimStringFields();
         this.description = DescriptionFormatter.unescapeEscapedHtml(this.description);
+        markBoxSetFromTitle();
         this.searchText = BookUtils.buildSearchText(this);
+    }
+
+    /** An undecided, unlocked book whose title or subtitle says it holds several books is a box set; see {@link BoxSets}. */
+    private void markBoxSetFromTitle() {
+        if (this.boxSet == null && !Boolean.TRUE.equals(this.boxSetLocked) && BoxSets.saysSo(this.title, this.subtitle)) {
+            this.boxSet = Boolean.TRUE;
+        }
     }
 
     private void trimStringFields() {
@@ -496,6 +516,7 @@ public class BookMetadataEntity {
         this.reviewsLocked = lock;
         this.narratorLocked = lock;
         this.abridgedLocked = lock;
+        this.boxSetLocked = lock;
         this.ageRatingLocked = lock;
         this.contentRatingLocked = lock;
         if (this.comicMetadata != null) {
@@ -547,6 +568,7 @@ public class BookMetadataEntity {
                 && Boolean.TRUE.equals(this.reviewsLocked)
                 && Boolean.TRUE.equals(this.narratorLocked)
                 && Boolean.TRUE.equals(this.abridgedLocked)
+                && Boolean.TRUE.equals(this.boxSetLocked)
                 && Boolean.TRUE.equals(this.ageRatingLocked)
                 && Boolean.TRUE.equals(this.contentRatingLocked)
                 && (this.comicMetadata == null || this.comicMetadata.areAllFieldsLocked())

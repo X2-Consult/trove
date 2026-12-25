@@ -36,6 +36,8 @@ public class BookMetadata {
     private String language;
     private String narrator;
     private Boolean abridged;
+    /** Holds several books (box set, omnibus, bundle); null when not decided. */
+    private Boolean boxSet;
 
     private AudiobookMetadata audiobookMetadata;
     private ComicMetadata comicMetadata;
@@ -126,6 +128,7 @@ public class BookMetadata {
     private Boolean reviewsLocked;
     private Boolean narratorLocked;
     private Boolean abridgedLocked;
+    private Boolean boxSetLocked;
 
     private Integer ageRating;
     private String contentRating;

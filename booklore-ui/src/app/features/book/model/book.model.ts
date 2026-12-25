@@ -203,6 +203,8 @@ export interface BookMetadata {
   abridged?: boolean | null;
   narratorLocked?: boolean;
   abridgedLocked?: boolean;
+  boxSet?: boolean | null;
+  boxSetLocked?: boolean;
   audiobookMetadata?: AudiobookMetadata;
   comicMetadata?: ComicMetadata;
   coverUpdatedOn?: string;
@@ -304,6 +306,7 @@ export interface MetadataClearFlags {
   applebooksReviewCount?: boolean;
   narrator?: boolean;
   abridged?: boolean;
+  boxSet?: boolean;
   authors?: boolean;
   categories?: boolean;
   moods?: boolean;

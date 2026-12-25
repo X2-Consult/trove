@@ -6,6 +6,7 @@ import org.booklore.model.dto.Book;
 import org.booklore.model.dto.BookMetadata;
 import org.booklore.model.dto.request.FetchMetadataRequest;
 import org.booklore.model.enums.MetadataProvider;
+import org.booklore.service.metadata.BoxSets;
 import org.booklore.service.metadata.smashwords.SmashwordsBook;
 import org.booklore.service.metadata.smashwords.SmashwordsCatalog;
 import org.booklore.util.BookUtils;
@@ -81,8 +82,8 @@ public class SmashwordsParser implements BookParser {
      * The book itself or nothing: the ISBN's book when its title is the wanted one, otherwise the
      * best search result with the wanted title and, when an author is given, one of its authors.
      * Smashwords has many short, common titles, so a title alone isn't taken from the search. A
-     * series book's number tells it from its siblings: "Princess Leia Orgasma", book 1, also
-     * matches "Princess Leia Orgasma: Forest Slut", book 3, so a different number rules a book out.
+     * series book's number tells it from its siblings: "Ember Coast", book 1, also matches
+     * "Ember Coast: Salt Wind", book 3, so a different number rules a book out.
      */
     @Override
     public BookMetadata fetchTopMetadata(Book book, FetchMetadataRequest request) {
@@ -90,10 +91,11 @@ public class SmashwordsParser implements BookParser {
             return null;
         }
         String wantedTitle = request.getTitle();
+        boolean boxSet = BoxSets.isMarked(book);
         String isbn = isbn13(request.getIsbn());
         if (isbn != null) {
             for (SmashwordsBook byIsbn : catalog.findByIsbn(isbn)) {
-                if (titleMatches(wantedTitle, byIsbn)) {
+                if (titleMatches(wantedTitle, byIsbn, boxSet)) {
                     return toMetadata(byIsbn);
                 }
                 log.info("Smashwords: ISBN {} is \"{}\", not \"{}\"; searching instead", isbn, byIsbn.title(), wantedTitle);
@@ -104,7 +106,7 @@ public class SmashwordsParser implements BookParser {
         }
         Float number = seriesNumber(book);
         for (SmashwordsBook candidate : ranked(book, request)) {
-            if (isWantedBook(request, candidate) && !numberDiffers(number, candidate)) {
+            if (isWantedBook(request, candidate, boxSet) && !numberDiffers(number, candidate)) {
                 return toMetadata(candidate);
             }
         }
@@ -117,14 +119,15 @@ public class SmashwordsParser implements BookParser {
             return List.of();
         }
         Float number = seriesNumber(book);
+        boolean boxSet = BoxSets.isMarked(book);
         return catalog.search(request.getTitle(), request.getAuthor(), CANDIDATES).stream()
-                .sorted(Comparator.comparingInt((SmashwordsBook b) -> closeness(request, number, b)).reversed())
+                .sorted(Comparator.comparingInt((SmashwordsBook b) -> closeness(request, number, boxSet, b)).reversed())
                 .toList();
     }
 
     /** In order: the title matches, an author matches, the series number is the same, the title is exactly the same. */
-    private static int closeness(FetchMetadataRequest request, Float number, SmashwordsBook book) {
-        boolean title = !isBlank(request.getTitle()) && titleMatches(request.getTitle(), book);
+    private static int closeness(FetchMetadataRequest request, Float number, boolean boxSet, SmashwordsBook book) {
+        boolean title = !isBlank(request.getTitle()) && titleMatches(request.getTitle(), book, boxSet);
         boolean author = !isBlank(request.getAuthor()) && authorMatches(request.getAuthor(), book.authorNames());
         Float theirs = seriesNumberOf(book);
         boolean sameNumber = number != null && number.equals(theirs);
@@ -155,8 +158,8 @@ public class SmashwordsParser implements BookParser {
         return w.equals(TitleMatcher.normalize(cleanTitle(book))) || w.equals(TitleMatcher.normalize(book.title()));
     }
 
-    static boolean isWantedBook(FetchMetadataRequest request, SmashwordsBook book) {
-        return titleMatches(request.getTitle(), book)
+    static boolean isWantedBook(FetchMetadataRequest request, SmashwordsBook book, boolean boxSet) {
+        return titleMatches(request.getTitle(), book, boxSet)
                 && (isBlank(request.getAuthor()) || book.authorNames().isEmpty() || authorMatches(request.getAuthor(), book.authorNames()));
     }
 
@@ -165,9 +168,9 @@ public class SmashwordsParser implements BookParser {
      * 101)"); and for a series book, what's left without the series name must match too, so a
      * sibling with one word different isn't taken.
      */
-    private static boolean titleMatches(String wanted, SmashwordsBook book) {
+    private static boolean titleMatches(String wanted, SmashwordsBook book, boolean boxSet) {
         String clean = cleanTitle(book);
-        if (!TitleMatcher.matches(wanted, clean) && !TitleMatcher.matches(wanted, book.title())) {
+        if (!TitleMatcher.matches(wanted, clean, boxSet) && !TitleMatcher.matches(wanted, book.title(), boxSet)) {
             return false;
         }
         return seriesNames(book).stream().allMatch(series -> TitleMatcher.restMatchesWithout(series, wanted, clean));
@@ -185,8 +188,10 @@ public class SmashwordsParser implements BookParser {
      */
     static boolean authorMatches(String wanted, List<String> authors) {
         Set<String> wantedWords = nameWords(wanted);
-        List<Set<String>> wantedNames = Arrays.stream(NAME_SEPARATORS.split(wanted)).map(SmashwordsParser::nameWords)
-                .filter(words -> !words.isEmpty()).toList();
+        // One word between commas isn't a name of its own: "Rose, Jenna" is Jenna Rose, not "Jenna".
+        String[] parts = NAME_SEPARATORS.split(wanted);
+        List<Set<String>> wantedNames = Arrays.stream(parts).map(SmashwordsParser::nameWords)
+                .filter(words -> words.size() >= (parts.length == 1 ? 1 : 2)).toList();
         for (String author : authors) {
             Set<String> words = nameWords(author);
             if (words.isEmpty()) {
@@ -225,6 +230,7 @@ public class SmashwordsParser implements BookParser {
                 .seriesNumber(series != null ? seriesNumber(series.number()) : null)
                 .thumbnailUrl(coverUrl(book.coverUrl()))
                 .externalUrl(BOOK_URL + book.id())
+                .boxSet(TitleMatcher.isCollectionTitle(book.title()) ? Boolean.TRUE : null)
                 .build();
     }
 

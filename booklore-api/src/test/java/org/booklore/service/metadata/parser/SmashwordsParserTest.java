@@ -135,6 +135,10 @@ class SmashwordsParserTest {
         assertThat(SmashwordsParser.authorMatches("S.B.", List.of("S.B."))).isTrue();
         assertThat(SmashwordsParser.authorMatches("Mark Coker", List.of("Jane Coker"))).isFalse();
         assertThat(SmashwordsParser.authorMatches("Mark Coker", List.of("Someone Else"))).isFalse();
+        // "Surname, Given" is one name, not two one-word names
+        assertThat(SmashwordsParser.authorMatches("Rose, Jenna", List.of("Jenna Rose"))).isTrue();
+        assertThat(SmashwordsParser.authorMatches("Rose, Jenna", List.of("Jenna Masters"))).isFalse();
+        assertThat(SmashwordsParser.authorMatches("Chrysalis, Mark Coker", List.of("Chrysalis"))).isTrue();
     }
 
     // --- picking the book -------------------------------------------------------------------------
@@ -162,6 +166,43 @@ class SmashwordsParserTest {
         // It's still offered to pick from.
         assertThat(parser.fetchMetadata(seriesBook(null), request("Princess Leia Orgasma: Galactic Slut", "Riley Rose", null)))
                 .extracting(BookMetadata::getExternalUrl).contains("https://www.smashwords.com/books/view/1972227");
+    }
+
+    @Test
+    void bookMarkedAsABoxSetTakesTheBoxSet() {
+        when(catalog.search(anyString(), any(), anyInt())).thenReturn(List.of(LEIA_3, LEIA_BOX, LEIA_2));
+        Book boxSet = seriesBook(null);
+        boxSet.getMetadata().setBoxSet(true);
+
+        BookMetadata found = parser.fetchTopMetadata(boxSet, request("Princess Leia Orgasma: Galactic Slut", "Riley Rose", null));
+
+        assertThat(found.getExternalUrl()).endsWith("/1972227");
+        assertThat(found.getBoxSet()).isTrue();
+        // and it's first in the list to pick from
+        assertThat(parser.fetchMetadata(boxSet, request("Princess Leia Orgasma: Galactic Slut", "Riley Rose", null)).getFirst()
+                .getExternalUrl()).endsWith("/1972227");
+    }
+
+    @Test
+    void bookMarkedAsABoxSetDoesNotTakeOneOfItsBooks() {
+        // A box set titled with just the series name: Book 1's title has every word of it.
+        when(catalog.search(anyString(), any(), anyInt())).thenReturn(List.of(LEIA_1, LEIA_2, LEIA_BOX));
+        Book unmarked = seriesBook(null);
+        Book boxSet = seriesBook(null);
+        boxSet.getMetadata().setBoxSet(true);
+
+        assertThat(parser.fetchTopMetadata(unmarked, request("Princess Leia Orgasma", "Riley Rose", null)).getExternalUrl()).endsWith("/1692481");
+        assertThat(parser.fetchTopMetadata(boxSet, request("Princess Leia Orgasma", "Riley Rose", null)).getExternalUrl()).endsWith("/1972227");
+
+        when(catalog.search(anyString(), any(), anyInt())).thenReturn(List.of(LEIA_1, LEIA_2));
+        assertThat(parser.fetchTopMetadata(boxSet, request("Princess Leia Orgasma", "Riley Rose", null))).isNull();
+    }
+
+    @Test
+    void singleBooksAreNotMarked() {
+        when(catalog.search(anyString(), any(), anyInt())).thenReturn(List.of(LEIA_2));
+
+        assertThat(parser.fetchTopMetadata(seriesBook(2f), request("Princess Leia Orgasma: Sexy Concubine", "Riley Rose", null)).getBoxSet()).isNull();
     }
 
     @Test

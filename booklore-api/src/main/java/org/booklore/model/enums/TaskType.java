@@ -107,6 +107,14 @@ public enum TaskType {
             "Fetch Series IDs",
             "Looks up each series book's series on Goodreads and Amazon, using the Goodreads ID and ASIN it already has, so same-name series by different authors are told apart and guest-written books stay in their series. Only fills IDs that are missing, and only when the source names the same series. Books whose series has no ID there are asked again after 90 days. Each run stops after 3 hours, or when the sources start blocking requests, and the next run carries on."
     ),
+    FIND_BOX_SETS(
+            false,
+            true,
+            true,
+            false,
+            "Find Box Sets",
+            "Marks books that hold several books - box sets, omnibus editions, bundles - so metadata matching looks for the box set instead of refusing it or taking one of its books. A book is marked when its title, subtitle or file name says so, or, for a series book with no number, when its contents list Book 1, Book 2... or other books of its series. Only books not yet decided are checked: a yes or no set in the metadata editor is kept. Titles that say so are also marked whenever metadata is saved."
+    ),
     UPDATE_SMASHWORDS_CATALOG(
             false,
             true,

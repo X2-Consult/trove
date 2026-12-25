@@ -24,6 +24,7 @@ export const ALL_METADATA_FIELDS: MetadataFieldConfig[] = [
   { label: 'Series', controlName: 'seriesName', lockedKey: 'seriesNameLocked', fetchedKey: 'seriesName', type: 'string' },
   { label: 'Book #', controlName: 'seriesNumber', lockedKey: 'seriesNumberLocked', fetchedKey: 'seriesNumber', type: 'number' },
   { label: 'Total Books', controlName: 'seriesTotal', lockedKey: 'seriesTotalLocked', fetchedKey: 'seriesTotal', type: 'number' },
+  { label: 'Box Set / Omnibus', controlName: 'boxSet', lockedKey: 'boxSetLocked', fetchedKey: 'boxSet', type: 'boolean' },
   { label: 'Language', controlName: 'language', lockedKey: 'languageLocked', fetchedKey: 'language', type: 'string' },
   { label: 'ISBN-10', controlName: 'isbn10', lockedKey: 'isbn10Locked', fetchedKey: 'isbn10', type: 'string' },
   { label: 'ISBN-13', controlName: 'isbn13', lockedKey: 'isbn13Locked', fetchedKey: 'isbn13', type: 'string' },
@@ -127,7 +128,7 @@ export const COMIC_FORM_TO_MODEL_LOCK: Record<string, string> = {
 export const TOP_FIELD_NAMES = ['title', 'subtitle', 'publisher', 'publishedDate'];
 export const ARRAY_FIELD_NAMES = ['authors', 'categories', 'moods', 'tags'];
 export const TEXTAREA_FIELD_NAMES = ['description'];
-export const SERIES_FIELD_NAMES = ['seriesName', 'seriesNumber', 'seriesTotal'];
+export const SERIES_FIELD_NAMES = ['seriesName', 'seriesNumber', 'seriesTotal', 'boxSet'];
 export const BOOK_DETAILS_FIELD_NAMES = ['language', 'isbn10', 'isbn13', 'pageCount'];
 
 export function getTopFields(): MetadataFieldConfig[] {

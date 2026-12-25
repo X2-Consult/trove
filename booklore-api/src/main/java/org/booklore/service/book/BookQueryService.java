@@ -131,6 +131,7 @@ public class BookQueryService {
             m.setReviewsLocked(null);
             m.setNarratorLocked(null);
             m.setAbridgedLocked(null);
+            m.setBoxSetLocked(null);
             m.setAgeRatingLocked(null);
             m.setContentRatingLocked(null);
 
@@ -244,7 +245,7 @@ public class BookQueryService {
                 m.getExternalUrlLocked(), m.getCoverLocked(), m.getAudiobookCoverLocked(),
                 m.getAuthorsLocked(), m.getCategoriesLocked(), m.getMoodsLocked(),
                 m.getTagsLocked(), m.getReviewsLocked(), m.getNarratorLocked(),
-                m.getAbridgedLocked(), m.getAgeRatingLocked(), m.getContentRatingLocked()
+                m.getAbridgedLocked(), m.getBoxSetLocked(), m.getAgeRatingLocked(), m.getContentRatingLocked()
         };
 
         boolean hasAnyLock = false;

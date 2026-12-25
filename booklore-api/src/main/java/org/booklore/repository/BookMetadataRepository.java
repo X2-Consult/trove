@@ -176,4 +176,30 @@ public interface BookMetadataRepository extends JpaRepository<BookMetadataEntity
               AND (m.asin IS NOT NULL OR m.isbn13 IS NOT NULL OR m.isbn10 IS NOT NULL)
             """)
     List<BookIdentifierRow> findIdentifierRows();
+
+    /** Books not yet decided as box sets or not, and not locked; see BoxSets. Rows of book ID, title, subtitle. */
+    @Query("""
+            SELECT m.bookId, m.title, m.subtitle FROM BookMetadataEntity m JOIN m.book b
+            WHERE (b.deleted IS NULL OR b.deleted = false)
+              AND m.boxSet IS NULL AND (m.boxSetLocked IS NULL OR m.boxSetLocked = false)
+            ORDER BY m.bookId
+            """)
+    List<Object[]> findUndecidedBoxSetRows();
+
+    /** The titles of the other books of a series. */
+    @Query("""
+            SELECT m.title FROM BookMetadataEntity m JOIN m.book b
+            WHERE (b.deleted IS NULL OR b.deleted = false)
+              AND LOWER(m.seriesName) = LOWER(:seriesName) AND m.bookId <> :bookId AND m.title IS NOT NULL
+            """)
+    List<String> findOtherTitlesInSeries(@Param("seriesName") String seriesName, @Param("bookId") Long bookId);
+
+    /** Marks a book as a box set if it's still undecided and not locked; 1 when it did. */
+    @Modifying
+    @Transactional
+    @Query("""
+            UPDATE BookMetadataEntity m SET m.boxSet = true
+            WHERE m.bookId = :bookId AND m.boxSet IS NULL AND (m.boxSetLocked IS NULL OR m.boxSetLocked = false)
+            """)
+    int markBoxSet(@Param("bookId") Long bookId);
 }

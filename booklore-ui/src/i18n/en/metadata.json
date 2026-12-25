@@ -45,6 +45,8 @@
     "seriesName": "Series Name",
     "seriesNumber": "Series #",
     "seriesTotal": "Series Total",
+    "boxSet": "Box Set",
+    "boxSetTooltip": "Holds several books: a box set, omnibus or bundle. Metadata matching then looks for the box set instead of one of its books. Trove sets this to Yes when the title, file name or contents show it; a choice made here is kept.",
     "publicReviews": "Public Reviews",
     "noValue": "No Value",
     "isbn10": "ISBN 10",
@@ -240,6 +242,7 @@
     "fileName": "File"
   },
   "viewer": {
+    "boxSet": "Box set",
     "metadataLocked": "This book metadata is locked.",
     "metadataUnlocked": "This book metadata is unlocked.",
     "genresLabel": "Genres:",

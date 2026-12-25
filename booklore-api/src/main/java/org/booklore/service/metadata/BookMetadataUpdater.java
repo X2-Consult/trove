@@ -124,6 +124,7 @@ public class BookMetadataUpdater {
         updateThumbnailIfNeeded(bookId, bookEntity, newMetadata, metadata, updateThumbnail, bookType);
         updateAudiobookMetadataIfNeeded(bookEntity, newMetadata, metadata, clearFlags, replaceMode);
         updateComicMetadataIfNeeded(newMetadata, metadata, replaceMode);
+        updateBoxSet(newMetadata, metadata, clearFlags);
         updateLocks(newMetadata, metadata);
 
         bookEntity.setMetadataUpdatedAt(Instant.now());
@@ -473,6 +474,21 @@ public class BookMetadataUpdater {
         handleFieldUpdate(e.getAbridgedLocked(), clear.isAbridged(), m.getAbridged(), e::setAbridged, e::getAbridged, replaceMode);
     }
 
+    /**
+     * Only a yes or no that's given changes it, or clearing it: providers don't say, so a refresh
+     * that replaces every field mustn't turn a box set back into undecided. See {@link BoxSets}.
+     */
+    private void updateBoxSet(BookMetadata m, BookMetadataEntity e, MetadataClearFlags clear) {
+        if (Boolean.TRUE.equals(e.getBoxSetLocked())) {
+            return;
+        }
+        if (clear != null && clear.isBoxSet()) {
+            e.setBoxSet(null);
+        } else if (m.getBoxSet() != null) {
+            e.setBoxSet(m.getBoxSet());
+        }
+    }
+
     private void updateComicMetadataIfNeeded(BookMetadata m, BookMetadataEntity e, MetadataReplaceMode replaceMode) {
         ComicMetadata comicDto = m.getComicMetadata();
         if (comicDto == null) {
@@ -795,6 +811,7 @@ public class BookMetadataUpdater {
                 Pair.of(m.getReviewsLocked(), e::setReviewsLocked),
                 Pair.of(m.getNarratorLocked(), e::setNarratorLocked),
                 Pair.of(m.getAbridgedLocked(), e::setAbridgedLocked),
+                Pair.of(m.getBoxSetLocked(), e::setBoxSetLocked),
                 Pair.of(m.getAgeRatingLocked(), e::setAgeRatingLocked),
                 Pair.of(m.getContentRatingLocked(), e::setContentRatingLocked)
         );

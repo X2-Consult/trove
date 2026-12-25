@@ -176,6 +176,8 @@ public interface BookMapper {
             metadata.setAbridged(metadataEntity.getAbridged());
             metadata.setNarratorLocked(metadataEntity.getNarratorLocked());
             metadata.setAbridgedLocked(metadataEntity.getAbridgedLocked());
+            metadata.setBoxSet(metadataEntity.getBoxSet());
+            metadata.setBoxSetLocked(metadataEntity.getBoxSetLocked());
         }
 
         BookFileEntity audiobookFile = bookEntity.getBookFiles() != null

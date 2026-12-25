@@ -1,5 +1,6 @@
 package org.booklore.service.metadata.parser;
 
+import org.booklore.service.metadata.BoxSets;
 import org.booklore.model.dto.AuthorSearchResult;
 import org.booklore.model.dto.Book;
 import org.booklore.model.dto.BookMetadata;
@@ -223,9 +224,10 @@ public class AmazonBookParser implements BookParser, DetailedMetadataProvider {
     @Override
     public BookMetadata fetchTopMetadata(Book book, FetchMetadataRequest fetchMetadataRequest) {
         String wantedTitle = fetchMetadataRequest.getTitle();
+        boolean boxSet = BoxSets.isMarked(book);
         BookMetadata byKnownAsin = fetchByKnownAsin(fetchMetadataRequest.getAsin());
         if (byKnownAsin != null) {
-            if (isWantedBook(wantedTitle, byKnownAsin)) {
+            if (isWantedBook(wantedTitle, byKnownAsin, boxSet)) {
                 return byKnownAsin;
             }
             // A wrong ASIN (e.g. a series bundle's) must not keep confirming itself on every refresh.
@@ -234,10 +236,10 @@ public class AmazonBookParser implements BookParser, DetailedMetadataProvider {
         }
         boolean hasIsbn = ParserUtils.cleanIsbn(fetchMetadataRequest.getIsbn()) != null
                 && !ParserUtils.cleanIsbn(fetchMetadataRequest.getIsbn()).isEmpty();
-        BookMetadata found = firstMatchingProduct(wantedTitle, getAmazonBookIds(book, fetchMetadataRequest, hasIsbn));
+        BookMetadata found = firstMatchingProduct(wantedTitle, boxSet, getAmazonBookIds(book, fetchMetadataRequest, hasIsbn));
         if (found == null && hasIsbn) {
             // The stored ISBN can be another book's too; try the title before giving up.
-            found = firstMatchingProduct(wantedTitle, getAmazonBookIds(book, fetchMetadataRequest, false));
+            found = firstMatchingProduct(wantedTitle, boxSet, getAmazonBookIds(book, fetchMetadataRequest, false));
         }
         return found;
     }
@@ -245,7 +247,7 @@ public class AmazonBookParser implements BookParser, DetailedMetadataProvider {
     // Search results put bundles and sibling volumes ahead of the book itself often enough
     // (KU series especially) that the first hit can't be trusted: check product pages in order
     // and take the first whose title is the wanted book, or nothing.
-    private BookMetadata firstMatchingProduct(String wantedTitle, List<String> amazonBookIds) {
+    private BookMetadata firstMatchingProduct(String wantedTitle, boolean boxSet, List<String> amazonBookIds) {
         if (amazonBookIds == null) {
             return null;
         }
@@ -264,7 +266,7 @@ public class AmazonBookParser implements BookParser, DetailedMetadataProvider {
                 // Blocked: checking more candidates won't go better.
                 return null;
             }
-            if (isWantedBook(wantedTitle, metadata)) {
+            if (isWantedBook(wantedTitle, metadata, boxSet)) {
                 return metadata;
             }
             log.info("Amazon: skipping {} \"{}\", not \"{}\"", id,
@@ -273,8 +275,8 @@ public class AmazonBookParser implements BookParser, DetailedMetadataProvider {
         return null;
     }
 
-    private static boolean isWantedBook(String wantedTitle, BookMetadata candidate) {
-        return TitleMatcher.matches(wantedTitle, TitleMatcher.fullTitle(candidate.getTitle(), candidate.getSubtitle()));
+    private static boolean isWantedBook(String wantedTitle, BookMetadata candidate, boolean boxSet) {
+        return TitleMatcher.matches(wantedTitle, TitleMatcher.fullTitle(candidate.getTitle(), candidate.getSubtitle()), boxSet);
     }
 
     @Override

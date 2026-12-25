@@ -19,7 +19,8 @@ export enum TaskType {
   FETCH_MISSING_REVIEWS = 'FETCH_MISSING_REVIEWS',
   FIX_EPUB_COVERS = 'FIX_EPUB_COVERS',
   FETCH_SERIES_IDS = 'FETCH_SERIES_IDS',
-  UPDATE_SMASHWORDS_CATALOG = 'UPDATE_SMASHWORDS_CATALOG'
+  UPDATE_SMASHWORDS_CATALOG = 'UPDATE_SMASHWORDS_CATALOG',
+  FIND_BOX_SETS = 'FIND_BOX_SETS'
 }
 
 export const TASK_TYPE_CONFIG: Record<TaskType, { parallel: boolean; async: boolean; displayOrder: number }> = {
@@ -38,6 +39,7 @@ export const TASK_TYPE_CONFIG: Record<TaskType, { parallel: boolean; async: bool
   [TaskType.FIX_EPUB_COVERS]: {parallel: false, async: true, displayOrder: 13},
   [TaskType.FETCH_SERIES_IDS]: {parallel: false, async: true, displayOrder: 14},
   [TaskType.UPDATE_SMASHWORDS_CATALOG]: {parallel: false, async: true, displayOrder: 15},
+  [TaskType.FIND_BOX_SETS]: {parallel: false, async: true, displayOrder: 16},
 };
 
 export enum MetadataReplaceMode {

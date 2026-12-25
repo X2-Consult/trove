@@ -205,4 +205,38 @@ class BookMetadataEntityTest {
 
         assertEquals("<p>Use &lt;b&gt; for bold &amp; more</p>", metadata.getDescription());
     }
+
+    @Test
+    void aTitleThatSaysBoxSetMarksAnUndecidedBook() {
+        BookMetadataEntity metadata = new BookMetadataEntity();
+        metadata.setTitle("Ember Coast: Books 1-3");
+        metadata.updateSearchText();
+        assertEquals(Boolean.TRUE, metadata.getBoxSet());
+
+        BookMetadataEntity bySubtitle = new BookMetadataEntity();
+        bySubtitle.setTitle("Ember Coast");
+        bySubtitle.setSubtitle("The Complete Series");
+        bySubtitle.updateSearchText();
+        assertEquals(Boolean.TRUE, bySubtitle.getBoxSet());
+    }
+
+    @Test
+    void aDecisionOrLockIsKeptAndOrdinaryTitlesAreLeftUndecided() {
+        BookMetadataEntity no = new BookMetadataEntity();
+        no.setTitle("The Omnibus");
+        no.setBoxSet(false);
+        no.updateSearchText();
+        assertEquals(Boolean.FALSE, no.getBoxSet());
+
+        BookMetadataEntity locked = new BookMetadataEntity();
+        locked.setTitle("The Omnibus");
+        locked.setBoxSetLocked(true);
+        locked.updateSearchText();
+        assertNull(locked.getBoxSet());
+
+        BookMetadataEntity ordinary = new BookMetadataEntity();
+        ordinary.setTitle("Ember Coast: Low Water");
+        ordinary.updateSearchText();
+        assertNull(ordinary.getBoxSet());
+    }
 }

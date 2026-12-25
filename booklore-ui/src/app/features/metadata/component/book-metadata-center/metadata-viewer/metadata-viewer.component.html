@@ -103,6 +103,9 @@
                 }
               </div>
             }
+            @if (book?.metadata?.boxSet) {
+              <div class="box-set-tag"><i class="pi pi-clone"></i>{{ t('boxSet') }}</div>
+            }
 
             <div class="title-wrapper">
               <div class="title-content">
