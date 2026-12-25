@@ -74,6 +74,21 @@
 
             <div class="setting-item">
               <div class="setting-header">
+                <p-toggleswitch [(ngModel)]="smashwordsEnabled"></p-toggleswitch>
+                <label class="setting-label">Smashwords</label>
+              </div>
+              @if (smashwordsEnabled) {
+                <div class="setting-options">
+                  <div class="config-field">
+                    <label class="config-label">{{ t('smashwordsCatalog') }}</label>
+                    <p class="config-description">{{ t('smashwordsCatalogDesc') }}</p>
+                  </div>
+                </div>
+              }
+            </div>
+
+            <div class="setting-item">
+              <div class="setting-header">
                 <p-toggleswitch [(ngModel)]="googleEnabled"></p-toggleswitch>
                 <label class="setting-label">Google Books</label>
               </div>

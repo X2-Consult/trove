@@ -461,7 +461,8 @@ export class TaskManagementComponent implements OnInit, OnDestroy {
       [TaskType.REMOVE_EBOOK_ADS]: 'pi-eraser',
       [TaskType.FETCH_MISSING_REVIEWS]: 'pi-comments',
       [TaskType.FIX_EPUB_COVERS]: 'pi-wrench',
-      [TaskType.FETCH_SERIES_IDS]: 'pi-sitemap'
+      [TaskType.FETCH_SERIES_IDS]: 'pi-sitemap',
+      [TaskType.UPDATE_SMASHWORDS_CATALOG]: 'pi-database'
     };
     return icons[taskType] || 'pi-cog';
   }

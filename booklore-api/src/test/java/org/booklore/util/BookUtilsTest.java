@@ -460,4 +460,14 @@ class BookUtilsTest {
         assertEquals("francois", BookUtils.normalizeForSearch("François"));
         assertEquals("francois", BookUtils.normalizeForSearch("FRANÇOIS"));
     }
+
+    @ParameterizedTest
+    @CsvSource({
+            "0306406152, 9780306406157",
+            "1000000030, 9781000000030", // check digit 0: was given as "10", a 14-digit ISBN
+            "080442957X, 9780804429573"
+    })
+    void isbn10To13(String isbn10, String isbn13) {
+        assertEquals(isbn13, BookUtils.isbn10To13(isbn10));
+    }
 }

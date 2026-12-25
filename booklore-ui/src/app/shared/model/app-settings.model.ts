@@ -59,6 +59,7 @@ export interface MetadataProviderSettings {
   goodReads: Goodreads;
   ranobedb: Ranobedb;
   appleBooks?: AppleBooks;
+  smashwords?: Smashwords;
   hardcover: Hardcover;
   openLibrary: OpenLibrary;
   comicvine: Comicvine;
@@ -91,6 +92,10 @@ export interface Ranobedb {
 export interface AppleBooks {
   enabled: boolean;
   country: string;
+}
+
+export interface Smashwords {
+  enabled: boolean;
 }
 
 export interface Hardcover {

@@ -100,6 +100,7 @@ export class MetadataProviderSettingsComponent implements OnInit {
   ranobedbEnabled: boolean = false;
   appleBooksEnabled: boolean = false;
   appleBooksCountry: string = 'US';
+  smashwordsEnabled: boolean = false;
   bookshelfEnabled: boolean = false;
   bookshelfToken: string = '';
   googleApiKey: string = '';
@@ -136,6 +137,7 @@ export class MetadataProviderSettingsComponent implements OnInit {
         this.ranobedbEnabled = metadataProviderSettings?.ranobedb?.enabled ?? false;
         this.appleBooksEnabled = metadataProviderSettings?.appleBooks?.enabled ?? false;
         this.appleBooksCountry = metadataProviderSettings?.appleBooks?.country || 'US';
+        this.smashwordsEnabled = metadataProviderSettings?.smashwords?.enabled ?? false;
         this.audibleEnabled = metadataProviderSettings?.audible?.enabled ?? false;
         this.selectedAudibleDomain = metadataProviderSettings?.audible?.domain ?? 'com';
         this.bookshelfEnabled = metadataProviderSettings?.bookshelf?.enabled ?? false;
@@ -189,6 +191,7 @@ export class MetadataProviderSettingsComponent implements OnInit {
           douban: {enabled: this.doubanEnabled},
           lubimyczytac: {enabled: this.lubimyCzytacEnabled},
           ranobedb: {enabled: this.ranobedbEnabled},
+          smashwords: {enabled: this.smashwordsEnabled},
           appleBooks: {
             enabled: this.appleBooksEnabled,
             country: (this.appleBooksCountry || 'US').trim().toUpperCase()

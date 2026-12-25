@@ -67,7 +67,38 @@ public final class TitleMatcher {
         if (w.equals(c)) return true;
 
         if (isCollection(w) != isCollection(c)) return false;
+        return wordsMatch(w, c);
+    }
 
+    /**
+     * For a book of the series {@code seriesName}: true unless what's left of the two titles
+     * without the series name differs. Siblings share the series name, which can be most of their
+     * titles, so "Princess Leia Orgasma: Galactic Slut" passes {@link #matches} against
+     * "Princess Leia Orgasma: Forest Slut" but not this. When a title is the series name alone, or
+     * doesn't contain it, there's nothing to compare and this is true.
+     */
+    public static boolean restMatchesWithout(String seriesName, String wanted, String candidate) {
+        if (seriesName == null || seriesName.isBlank() || wanted == null || wanted.isBlank() || candidate == null || candidate.isBlank()) {
+            return true;
+        }
+        String series = normalize(seriesName);
+        String w = without(normalize(wanted), series);
+        String c = without(normalize(candidate), series);
+        if (series.isEmpty() || w == null || c == null || w.isEmpty() || c.isEmpty() || w.equals(c)) {
+            return true;
+        }
+        return wordsMatch(w, c);
+    }
+
+    /** {@code normalized} without the words of {@code series}, or null when it doesn't contain them. */
+    private static String without(String normalized, String series) {
+        String padded = " " + normalized + " ";
+        int at = padded.indexOf(" " + series + " ");
+        if (at < 0) return null;
+        return (padded.substring(0, at) + " " + padded.substring(at + series.length() + 2)).trim().replaceAll(" +", " ");
+    }
+
+    private static boolean wordsMatch(String w, String c) {
         List<String> wTokens = tokens(w);
         List<String> cTokens = tokens(c);
         if (!numbers(cTokens).containsAll(numbers(wTokens))) return false;

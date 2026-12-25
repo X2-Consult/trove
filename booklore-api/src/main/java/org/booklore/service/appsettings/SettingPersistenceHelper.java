@@ -127,6 +127,9 @@ public class SettingPersistenceHelper {
         defaultAppleBooks.setEnabled(false);
         defaultAppleBooks.setCountry("US");
         defaultMetadataProviderSettings.setAppleBooks(defaultAppleBooks);
+        MetadataProviderSettings.Smashwords defaultSmashwords = new MetadataProviderSettings.Smashwords();
+        defaultSmashwords.setEnabled(false);
+        defaultMetadataProviderSettings.setSmashwords(defaultSmashwords);
         defaultMetadataProviderSettings.setDouban(defaultDouban);
         defaultMetadataProviderSettings.setBookshelf(defaultBookshelf);
 

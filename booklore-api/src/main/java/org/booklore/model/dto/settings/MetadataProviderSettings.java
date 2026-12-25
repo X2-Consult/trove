@@ -18,6 +18,7 @@ public class MetadataProviderSettings {
     private Audible audible;
     private Bookshelf bookshelf;
     private AppleBooks appleBooks;
+    private Smashwords smashwords;
 
     @Data
     public static class Amazon {
@@ -60,6 +61,12 @@ public class MetadataProviderSettings {
         private boolean enabled;
         /** Which Apple Books store to search (two-letter country code); US when empty. */
         private String country;
+    }
+
+    /** Searched in a local copy of Smashwords' daily catalogue dump; see SmashwordsCatalog. */
+    @Data
+    public static class Smashwords {
+        private boolean enabled;
     }
 
     @Data

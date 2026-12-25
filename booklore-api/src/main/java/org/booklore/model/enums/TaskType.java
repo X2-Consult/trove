@@ -106,6 +106,14 @@ public enum TaskType {
             false,
             "Fetch Series IDs",
             "Looks up each series book's series on Goodreads and Amazon, using the Goodreads ID and ASIN it already has, so same-name series by different authors are told apart and guest-written books stay in their series. Only fills IDs that are missing, and only when the source names the same series. Books whose series has no ID there are asked again after 90 days. Each run stops after 3 hours, or when the sources start blocking requests, and the next run carries on."
+    ),
+    UPDATE_SMASHWORDS_CATALOG(
+            false,
+            true,
+            false,
+            false,
+            "Update Smashwords Catalogue",
+            "Downloads Smashwords' daily catalogue of every book it sells (about 700 MB) and indexes it here, which is how the Smashwords metadata source looks books up: Smashwords asks apps to use this download rather than search its store. Runs by itself a few minutes after Smashwords is turned on under Metadata Providers, then weekly; run it here to update now. The previous copy stays in use until the new one is complete."
     );
 
     @Getter

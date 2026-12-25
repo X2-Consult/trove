@@ -36,6 +36,29 @@ class TitleMatcherTest {
     }
 
     @Test
+    void siblingsSharingTheSeriesNameAreToldApartByWhatsLeft() {
+        // Four words of five agree, which is enough for the plain check...
+        assertThat(TitleMatcher.matches("Princess Leia Orgasma: Galactic Slut", "Princess Leia Orgasma: Forest Slut")).isTrue();
+        // ...but without the series name, "Galactic Slut" isn't "Forest Slut".
+        assertThat(TitleMatcher.restMatchesWithout("Princess Leia Orgasma",
+                "Princess Leia Orgasma: Galactic Slut", "Princess Leia Orgasma: Forest Slut")).isFalse();
+        assertThat(TitleMatcher.restMatchesWithout("Sex Raider",
+                "Laia Rios: Sex Raider - The Lust Idol", "Laia Rios: Sex Raider - Captured by the Amazons")).isFalse();
+        assertThat(TitleMatcher.restMatchesWithout("Princess Leia Orgasma",
+                "Princess Leia Orgasma: Galactic Slut", "Princess Leia Orgasma: Galactic Slut - Box Set Books 1-3")).isTrue();
+        assertThat(TitleMatcher.restMatchesWithout("Princess Leia Orgasma",
+                "Princess Leia Orgasma - Sexy Concubine", "Princess Leia Orgasma: Sexy Concubine")).isTrue();
+    }
+
+    @Test
+    void titleThatIsJustTheSeriesNameLeavesNothingToCompare() {
+        assertThat(TitleMatcher.restMatchesWithout("Princess Leia Orgasma",
+                "Princess Leia Orgasma", "Princess Leia Orgasma: A Sexy Star Wars Parody")).isTrue();
+        assertThat(TitleMatcher.restMatchesWithout("Targa Trilogy", "Origin Scroll", "Origin Scroll")).isTrue();
+        assertThat(TitleMatcher.restMatchesWithout(null, "Galactic Slut", "Forest Slut")).isTrue();
+    }
+
+    @Test
     void unrelatedTitlesDoNotMatch() {
         assertThat(TitleMatcher.matches("Awakened by the Sultry Shifter", "Married Beauty Enjoys the Werewolf")).isFalse();
     }

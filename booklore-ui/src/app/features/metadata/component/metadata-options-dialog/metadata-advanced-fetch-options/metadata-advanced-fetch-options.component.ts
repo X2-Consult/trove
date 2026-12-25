@@ -59,8 +59,8 @@ export class MetadataAdvancedFetchOptionsComponent implements OnChanges {
     'language', 'categories', 'cover', 'pageCount',
   ];
 
-  providers: string[] = ['Amazon', 'Google', 'GoodReads', 'Hardcover', 'OpenLibrary', 'Comicvine', 'Douban', 'Lubimyczytac', 'Ranobedb', 'Audible', 'Bookshelf', 'AppleBooks'];
-  providersWithClear: string[] = ['Clear All', 'Amazon', 'Google', 'GoodReads', 'Hardcover', 'OpenLibrary', 'Comicvine', 'Douban', 'Lubimyczytac', 'Ranobedb', 'Audible', 'Bookshelf', 'AppleBooks'];
+  providers: string[] = ['Amazon', 'Google', 'GoodReads', 'Hardcover', 'OpenLibrary', 'Comicvine', 'Douban', 'Lubimyczytac', 'Ranobedb', 'Audible', 'Bookshelf', 'AppleBooks', 'Smashwords'];
+  providersWithClear: string[] = ['Clear All', 'Amazon', 'Google', 'GoodReads', 'Hardcover', 'OpenLibrary', 'Comicvine', 'Douban', 'Lubimyczytac', 'Ranobedb', 'Audible', 'Bookshelf', 'AppleBooks', 'Smashwords'];
 
   refreshCovers: boolean = false;
   mergeCategories: boolean = false;

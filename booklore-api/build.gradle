@@ -72,6 +72,10 @@ dependencies {
     // Required for JPEG2000 support in PDFBox (not covered by TwelveMonkeys)
     implementation 'com.github.jai-imageio:jai-imageio-core:1.4.0'
     implementation 'com.github.jai-imageio:jai-imageio-jpeg2000:1.4.0'
+
+    // --- Search ---
+    // Local index of the Smashwords catalogue dump (SmashwordsCatalog); core only, no analyzers module
+    implementation 'org.apache.lucene:lucene-core:10.6.1'
     
     // --- TwelveMonkeys ImageIO ---
     implementation 'com.twelvemonkeys.imageio:imageio-jpeg:3.15.3'
