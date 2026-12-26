@@ -23,6 +23,7 @@ public class AppMigrationStartup {
     private final MigrateProgressToFileProgressMigration migrateProgressToFileProgressMigration;
     private final CollapseExactFileDuplicatesMigration collapseExactFileDuplicatesMigration;
     private final UnescapeDescriptionsMigration unescapeDescriptionsMigration;
+    private final MarkBoxSetsFromTitlesMigration markBoxSetsFromTitlesMigration;
 
     @EventListener(ApplicationReadyEvent.class)
     public void runMigrationsOnce() {
@@ -38,5 +39,6 @@ public class AppMigrationStartup {
         appMigrationService.executeMigration(migrateProgressToFileProgressMigration);
         appMigrationService.executeMigration(collapseExactFileDuplicatesMigration);
         appMigrationService.executeMigration(unescapeDescriptionsMigration);
+        appMigrationService.executeMigration(markBoxSetsFromTitlesMigration);
     }
 }
