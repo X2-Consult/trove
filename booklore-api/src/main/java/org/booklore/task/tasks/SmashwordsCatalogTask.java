@@ -6,11 +6,13 @@ import org.booklore.exception.ApiError;
 import org.booklore.model.dto.BookLoreUser;
 import org.booklore.model.dto.request.TaskCreateRequest;
 import org.booklore.model.dto.response.TaskCreateResponse;
+import org.booklore.model.dto.settings.MetadataProviderSettings;
 import org.booklore.model.enums.TaskType;
 import org.booklore.model.enums.UserPermission;
 import org.booklore.model.websocket.TaskProgressPayload;
 import org.booklore.model.websocket.Topic;
 import org.booklore.service.NotificationService;
+import org.booklore.service.appsettings.AppSettingService;
 import org.booklore.service.metadata.smashwords.SmashwordsCatalog;
 import org.booklore.task.TaskCancellationManager;
 import org.booklore.task.TaskStatus;
@@ -34,6 +36,7 @@ public class SmashwordsCatalogTask implements Task {
     private static final DateTimeFormatter DATE_TIME = DateTimeFormatter.ofPattern("d MMM yyyy HH:mm", Locale.ENGLISH);
 
     private final SmashwordsCatalog catalog;
+    private final AppSettingService appSettingService;
     private final NotificationService notificationService;
     private final TaskCancellationManager cancellationManager;
 
@@ -52,6 +55,12 @@ public class SmashwordsCatalogTask implements Task {
         String taskId = request != null && request.getTaskId() != null ? request.getTaskId() : UUID.randomUUID().toString();
         TaskCreateResponse.TaskCreateResponseBuilder response = TaskCreateResponse.builder().taskId(taskId).taskType(getTaskType());
         lastNotification = 0;
+        if (request != null && request.isTriggeredByCron() && !smashwordsEnabled()) {
+            lastResult = "Skipped: Smashwords is turned off under Metadata Providers";
+            log.info("{}: {}", getTaskType(), lastResult);
+            progress(taskId, 100, lastResult, TaskStatus.COMPLETED, true);
+            return response.status(TaskStatus.COMPLETED).build();
+        }
         long start = System.currentTimeMillis();
         try {
             progress(taskId, 0, "Downloading the Smashwords catalogue", TaskStatus.IN_PROGRESS, true);
@@ -79,6 +88,11 @@ public class SmashwordsCatalogTask implements Task {
         } catch (Exception e) {
             throw failed(taskId, e.getMessage(), e);
         }
+    }
+
+    private boolean smashwordsEnabled() {
+        MetadataProviderSettings settings = appSettingService.getAppSettings().getMetadataProviderSettings();
+        return settings != null && settings.getSmashwords() != null && settings.getSmashwords().isEnabled();
     }
 
     /** Thrown so the task history records the failure, not just the progress message. */

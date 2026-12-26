@@ -104,6 +104,9 @@
 <p>Only books whose Box Set field is still unset are checked, and only EPUBs are opened, so a run is quick. A Yes or No you set in the metadata editor is never changed, and neither is a locked field. Titles that say they're box sets are also marked whenever their metadata is saved, and once when Trove is updated.</p>
 <p>To see the marked books, make a <a href="../magic-shelf.html#series">magic shelf</a> with the rule <strong>Box Set</strong> equals Yes.</p>
 <p><strong>When to use:</strong> after importing books. It can also run on a schedule to catch new ones.</p>
+<h3 id="update-smashwords-catalogue">Update Smashwords Catalogue</h3>
+<p>Downloads Smashwords' daily catalogue of every book it sells (about 700 MB, about 3 minutes) and indexes it, which is how the <a href="../metadata/metadata-settings.html">Smashwords metadata source</a> looks books up. The copy in use stays until the new one is complete, and an unchanged catalogue isn't downloaded again.</p>
+<p>It runs by itself a few minutes after Smashwords is turned on under Metadata Providers, then weekly. Give it a schedule here to update on your own timetable instead, for example nightly to pick up each day's new books: the weekly update then stops, though the first download still happens straight away. Scheduled runs are skipped while Smashwords is off; running it by hand always downloads.</p>
 
 <h2 id="running-tasks">Running Tasks</h2>
 <p>Click the <strong>Run</strong> button on any task to execute it immediately. While a task is running:</p>
@@ -139,6 +142,7 @@
 <li><strong>Cleanup Deleted Books:</strong> Weekly</li>
 <li><strong>Cleanup Temporary Metadata:</strong> Weekly</li>
 <li><strong>Update Book Recommendations:</strong> Weekly</li>
+<li><strong>Update Smashwords Catalogue:</strong> Daily or weekly, at a quiet time (each run downloads about 700 MB)</li>
 <li><strong>Refresh Metadata:</strong> As needed (not typically scheduled)</li>
 </ul></aside>
 

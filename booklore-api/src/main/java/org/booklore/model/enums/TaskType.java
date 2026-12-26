@@ -118,10 +118,10 @@ public enum TaskType {
     UPDATE_SMASHWORDS_CATALOG(
             false,
             true,
-            false,
+            true,
             false,
             "Update Smashwords Catalogue",
-            "Downloads Smashwords' daily catalogue of every book it sells (about 700 MB) and indexes it here, which is how the Smashwords metadata source looks books up: Smashwords asks apps to use this download rather than search its store. Runs by itself a few minutes after Smashwords is turned on under Metadata Providers, then weekly; run it here to update now. The previous copy stays in use until the new one is complete."
+            "Downloads Smashwords' daily catalogue of every book it sells (about 700 MB) and indexes it here, which is how the Smashwords metadata source looks books up: Smashwords asks apps to use this download rather than search its store. Runs by itself a few minutes after Smashwords is turned on under Metadata Providers, then weekly, or on the schedule you give it here instead; run it here to update now. Scheduled runs are skipped while Smashwords is off. The previous copy stays in use until the new one is complete."
     );
 
     @Getter

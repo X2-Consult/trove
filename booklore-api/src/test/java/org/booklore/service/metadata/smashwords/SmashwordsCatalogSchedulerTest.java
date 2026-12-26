@@ -1,9 +1,11 @@
 package org.booklore.service.metadata.smashwords;
 
+import org.booklore.model.dto.response.CronConfig;
 import org.booklore.model.dto.settings.AppSettings;
 import org.booklore.model.dto.settings.MetadataProviderSettings;
 import org.booklore.model.enums.TaskType;
 import org.booklore.service.appsettings.AppSettingService;
+import org.booklore.service.task.TaskCronService;
 import org.booklore.service.task.TaskService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -20,6 +22,7 @@ class SmashwordsCatalogSchedulerTest {
     private AppSettingService appSettingService;
     private SmashwordsCatalog catalog;
     private TaskService taskService;
+    private TaskCronService taskCronService;
     private SmashwordsCatalogScheduler scheduler;
 
     @BeforeEach
@@ -27,7 +30,9 @@ class SmashwordsCatalogSchedulerTest {
         appSettingService = mock(AppSettingService.class);
         catalog = mock(SmashwordsCatalog.class);
         taskService = mock(TaskService.class);
-        scheduler = new SmashwordsCatalogScheduler(appSettingService, catalog, taskService);
+        taskCronService = mock(TaskCronService.class);
+        schedule(false);
+        scheduler = new SmashwordsCatalogScheduler(appSettingService, catalog, taskService, taskCronService);
     }
 
     @Test
@@ -70,6 +75,49 @@ class SmashwordsCatalogSchedulerTest {
         scheduler.keepCurrent();
 
         verify(taskService, never()).executeCronTask(any());
+    }
+
+    @Test
+    void aScheduleOfItsOwnTakesOverTheWeeklyUpdate() {
+        enabled(true);
+        schedule(true);
+        when(catalog.isReady()).thenReturn(true);
+        when(catalog.isDue(SmashwordsCatalogScheduler.MAX_AGE)).thenReturn(true);
+
+        scheduler.keepCurrent();
+
+        verify(taskService, never()).executeCronTask(any());
+    }
+
+    @Test
+    void theFirstDownloadDoesNotWaitForTheSchedule() {
+        enabled(true);
+        schedule(true);
+        when(catalog.isReady()).thenReturn(false);
+        when(catalog.isDue(SmashwordsCatalogScheduler.MAX_AGE)).thenReturn(true);
+
+        scheduler.keepCurrent();
+
+        verify(taskService, times(1)).executeCronTask(TaskType.UPDATE_SMASHWORDS_CATALOG);
+    }
+
+    @Test
+    void aTurnedOffScheduleLeavesTheWeeklyUpdate() {
+        enabled(true);
+        when(taskCronService.getCronConfigOrDefault(TaskType.UPDATE_SMASHWORDS_CATALOG)).thenReturn(
+                CronConfig.builder().taskType(TaskType.UPDATE_SMASHWORDS_CATALOG).cronExpression("0 0 3 * * *").enabled(false).build());
+        when(catalog.isReady()).thenReturn(true);
+        when(catalog.isDue(SmashwordsCatalogScheduler.MAX_AGE)).thenReturn(true);
+
+        scheduler.keepCurrent();
+
+        verify(taskService, times(1)).executeCronTask(TaskType.UPDATE_SMASHWORDS_CATALOG);
+    }
+
+    private void schedule(boolean on) {
+        when(taskCronService.getCronConfigOrDefault(TaskType.UPDATE_SMASHWORDS_CATALOG)).thenReturn(on
+                ? CronConfig.builder().taskType(TaskType.UPDATE_SMASHWORDS_CATALOG).cronExpression("0 0 3 * * *").enabled(true).build()
+                : CronConfig.builder().taskType(TaskType.UPDATE_SMASHWORDS_CATALOG).enabled(false).build());
     }
 
     private void enabled(boolean on) {

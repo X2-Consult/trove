@@ -66,7 +66,7 @@
     "appleBooksCountry": "Store country",
     "appleBooksCountryDesc": "Two-letter code of the Apple Books store to search (e.g. NZ, US, GB). Stores carry different books and editions. No API key needed; requests are spaced out to stay within Apple's limit of about 20 a minute.",
     "smashwordsCatalog": "Catalogue download",
-    "smashwordsCatalogDesc": "Smashwords asks apps not to search its store, so Trove downloads its daily catalogue of every book it sells (about 700 MB, about 3 minutes) and searches that here; it needs about 550 MB of space, and 1.5 GB free while updating. It downloads a few minutes after you save this, then weekly. To update it now, or see how many books it has, run Update Smashwords Catalogue under Tasks."
+    "smashwordsCatalogDesc": "Smashwords asks apps not to search its store, so Trove downloads its daily catalogue of every book it sells (about 700 MB, about 3 minutes) and searches that here; it needs about 550 MB of space, and 1.5 GB free while updating. It downloads a few minutes after you save this, then weekly, or on a schedule you give Update Smashwords Catalogue under Tasks. To update it now, or see how many books it has, run that task."
   },
   "publicReviews": {
     "sectionTitle": "Public Reviews",
