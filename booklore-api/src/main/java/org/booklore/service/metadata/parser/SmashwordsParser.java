@@ -65,6 +65,10 @@ public class SmashwordsParser implements BookParser {
             return List.of();
         }
         Map<String, SmashwordsBook> found = new LinkedHashMap<>();
+        SmashwordsBook known = catalog.findById(knownId(book));
+        if (known != null) {
+            found.put(known.id(), known);
+        }
         String isbn = isbn13(request.getIsbn());
         if (isbn != null) {
             catalog.findByIsbn(isbn).forEach(b -> found.putIfAbsent(b.id(), b));
@@ -79,7 +83,8 @@ public class SmashwordsParser implements BookParser {
     }
 
     /**
-     * The book itself or nothing: the ISBN's book when its title is the wanted one, otherwise the
+     * The book itself or nothing: the book with its Smashwords ID, or else its ISBN, when that book's
+     * title is the wanted one (an ID or ISBN copied from another book is ignored), otherwise the
      * best search result with the wanted title and, when an author is given, one of its authors.
      * Smashwords has many short, common titles, so a title alone isn't taken from the search. A
      * series book's number tells it from its siblings: "Ember Coast", book 1, also matches
@@ -92,6 +97,13 @@ public class SmashwordsParser implements BookParser {
         }
         String wantedTitle = request.getTitle();
         boolean boxSet = BoxSets.isMarked(book);
+        SmashwordsBook known = catalog.findById(knownId(book));
+        if (known != null) {
+            if (titleMatches(wantedTitle, known, boxSet)) {
+                return toMetadata(known);
+            }
+            log.info("Smashwords: ID {} is \"{}\", not \"{}\"; searching instead", known.id(), known.title(), wantedTitle);
+        }
         String isbn = isbn13(request.getIsbn());
         if (isbn != null) {
             for (SmashwordsBook byIsbn : catalog.findByIsbn(isbn)) {
@@ -111,6 +123,10 @@ public class SmashwordsParser implements BookParser {
             }
         }
         return null;
+    }
+
+    private static String knownId(Book book) {
+        return book == null || book.getMetadata() == null ? null : book.getMetadata().getSmashwordsId();
     }
 
     /** The catalogue's best matches, with those most likely to be the wanted book first; see {@link #closeness}. */
@@ -170,7 +186,8 @@ public class SmashwordsParser implements BookParser {
      */
     private static boolean titleMatches(String wanted, SmashwordsBook book, boolean boxSet) {
         String clean = cleanTitle(book);
-        if (!TitleMatcher.matches(wanted, clean, boxSet) && !TitleMatcher.matches(wanted, book.title(), boxSet)) {
+        boolean candidateBoxSet = Boolean.TRUE.equals(book.boxSet());
+        if (!TitleMatcher.matches(wanted, clean, boxSet, candidateBoxSet) && !TitleMatcher.matches(wanted, book.title(), boxSet, candidateBoxSet)) {
             return false;
         }
         return seriesNames(book).stream().allMatch(series -> TitleMatcher.restMatchesWithout(series, wanted, clean));
@@ -216,6 +233,8 @@ public class SmashwordsParser implements BookParser {
         SmashwordsBook.Series series = book.series() == null ? null
                 : book.series().stream().filter(s -> s != null && !isBlank(s.name())).findFirst().orElse(null);
         String description = !isBlank(book.longDescription()) ? book.longDescription() : book.shortDescription();
+        // Only a few books are rated; a rating outside 1 to 5 stars is ignored, and its count with it.
+        boolean rated = book.rating() != null && book.rating() > 0 && book.rating() <= 5;
         return BookMetadata.builder()
                 .provider(MetadataProvider.Smashwords)
                 .title(cleanTitle(book))
@@ -230,8 +249,16 @@ public class SmashwordsParser implements BookParser {
                 .seriesNumber(series != null ? seriesNumber(series.number()) : null)
                 .thumbnailUrl(coverUrl(book.coverUrl()))
                 .externalUrl(BOOK_URL + book.id())
-                .boxSet(TitleMatcher.isCollectionTitle(book.title()) ? Boolean.TRUE : null)
+                .smashwordsId(book.id())
+                .smashwordsRating(rated ? book.rating() : null)
+                .smashwordsReviewCount(rated && book.ratingCount() != null && book.ratingCount() > 0 ? book.ratingCount() : null)
+                .boxSet(isBoxSet(book) ? Boolean.TRUE : null)
                 .build();
+    }
+
+    /** Smashwords marks it as one, or its title says so: each misses some. */
+    static boolean isBoxSet(SmashwordsBook book) {
+        return Boolean.TRUE.equals(book.boxSet()) || TitleMatcher.isCollectionTitle(book.title());
     }
 
     /**

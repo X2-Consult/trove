@@ -1164,7 +1164,7 @@ export class MetadataViewerComponent implements OnInit, OnChanges, AfterViewChec
     return p != null ? Math.round(p * 10) / 10 : null;
   }
 
-  getRatingTooltip(book: Book, source: 'amazon' | 'goodreads' | 'hardcover' | 'lubimyczytac' | 'ranobedb' | 'audible' | 'applebooks'): string {
+  getRatingTooltip(book: Book, source: 'amazon' | 'goodreads' | 'hardcover' | 'lubimyczytac' | 'ranobedb' | 'audible' | 'applebooks' | 'smashwords'): string {
     const meta = book?.metadata;
     if (!meta) return '';
 
@@ -1196,6 +1196,10 @@ export class MetadataViewerComponent implements OnInit, OnChanges, AfterViewChec
       case 'applebooks':
         return meta.applebooksRating != null
           ? `★ ${meta.applebooksRating} | ${meta.applebooksReviewCount?.toLocaleString() ?? '0'} ratings`
+          : '';
+      case 'smashwords':
+        return meta.smashwordsRating != null
+          ? `★ ${meta.smashwordsRating} | ${meta.smashwordsReviewCount?.toLocaleString() ?? '0'} ratings`
           : '';
       default:
         return '';

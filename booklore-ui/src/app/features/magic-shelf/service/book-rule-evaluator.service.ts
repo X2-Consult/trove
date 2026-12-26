@@ -329,9 +329,11 @@ export class BookRuleEvaluatorService {
       case 'hardcoverReviewCount':
         return book.metadata?.hardcoverReviewCount;
       case 'ranobedbRating':
-      case 'applebooksRating':
         return book.metadata?.ranobedbRating;
+      case 'applebooksRating':
         return book.metadata?.applebooksRating;
+      case 'smashwordsRating':
+        return book.metadata?.smashwordsRating;
       case 'addedOn':
         return book.addedOn ? new Date(book.addedOn) : null;
       case 'description':
@@ -345,11 +347,15 @@ export class BookRuleEvaluatorService {
       case 'audibleRating':
         return book.metadata?.audibleRating;
       case 'audibleReviewCount':
-      case 'applebooksReviewCount':
         return book.metadata?.audibleReviewCount;
+      case 'applebooksReviewCount':
         return book.metadata?.applebooksReviewCount;
+      case 'smashwordsReviewCount':
+        return book.metadata?.smashwordsReviewCount;
       case 'abridged':
         return book.metadata?.abridged;
+      case 'boxSet':
+        return book.metadata?.boxSet;
       case 'audiobookDuration':
         return book.metadata?.audiobookMetadata?.durationSeconds ?? null;
       case 'audiobookCodec':
@@ -534,6 +540,7 @@ export class BookRuleEvaluatorService {
       case 'hardcoverRating': return book.metadata?.hardcoverRating;
       case 'ranobedbRating': return book.metadata?.ranobedbRating;
       case 'applebooksRating': return book.metadata?.applebooksRating;
+      case 'smashwordsRating': return book.metadata?.smashwordsRating;
       case 'lubimyczytacRating': return book.metadata?.lubimyczytacRating;
       case 'audibleRating': return book.metadata?.audibleRating;
       case 'amazonReviewCount': return book.metadata?.amazonReviewCount;
@@ -541,6 +548,7 @@ export class BookRuleEvaluatorService {
       case 'hardcoverReviewCount': return book.metadata?.hardcoverReviewCount;
       case 'audibleReviewCount': return book.metadata?.audibleReviewCount;
       case 'applebooksReviewCount': return book.metadata?.applebooksReviewCount;
+      case 'smashwordsReviewCount': return book.metadata?.smashwordsReviewCount;
       case 'goodreadsId': return book.metadata?.goodreadsId;
       case 'hardcoverId': return book.metadata?.hardcoverId;
       case 'googleId': return book.metadata?.googleId;
@@ -548,8 +556,10 @@ export class BookRuleEvaluatorService {
       case 'lubimyczytacId': return book.metadata?.lubimyczytacId;
       case 'ranobedbId': return book.metadata?.ranobedbId;
       case 'applebooksId': return book.metadata?.applebooksId;
+      case 'smashwordsId': return book.metadata?.smashwordsId;
       case 'comicvineId': return book.metadata?.comicvineId;
       case 'abridged': return book.metadata?.abridged;
+      case 'boxSet': return book.metadata?.boxSet;
       case 'audiobookDuration': return book.metadata?.audiobookMetadata?.durationSeconds;
       case 'audiobookCodec': return book.metadata?.audiobookMetadata?.codec;
       case 'audiobookChapterCount': return book.metadata?.audiobookMetadata?.chapterCount;

@@ -12,6 +12,7 @@ const EBOOK_EMBEDDABLE: ReadonlySet<string> = new Set([
   'comicvineId', 'ranobedbId', 'ranobedbRating',
   'audibleId', 'audibleRating', 'audibleReviewCount',
   'applebooksId', 'applebooksRating',
+  'smashwordsId', 'smashwordsRating',
 ]);
 
 const CBX_EMBEDDABLE: ReadonlySet<string> = new Set([

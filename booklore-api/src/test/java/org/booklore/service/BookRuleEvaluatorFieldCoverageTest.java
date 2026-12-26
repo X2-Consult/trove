@@ -1376,6 +1376,45 @@ class BookRuleEvaluatorFieldCoverageTest {
     }
 
     @Nested
+    class BoxSetFieldTests {
+        @Test
+        void equalsTrueMatchesBoxSetsAndFalseMatchesTheRest() {
+            BookEntity boxSet = createBook("Box Set");
+            boxSet.getMetadata().setBoxSet(true);
+            em.merge(boxSet.getMetadata());
+
+            BookEntity single = createBook("Single Book");
+            single.getMetadata().setBoxSet(false);
+            em.merge(single.getMetadata());
+            em.flush();
+            em.clear();
+
+            List<Long> yes = findMatchingIds(singleRule(RuleField.BOX_SET, RuleOperator.EQUALS, "true"));
+            assertThat(yes).contains(boxSet.getId());
+            assertThat(yes).doesNotContain(single.getId());
+            List<Long> no = findMatchingIds(singleRule(RuleField.BOX_SET, RuleOperator.EQUALS, "false"));
+            assertThat(no).contains(single.getId());
+            assertThat(no).doesNotContain(boxSet.getId());
+        }
+
+        @Test
+        void smashwordsRatingIsANumericField() {
+            BookEntity rated = createBook("Rated");
+            rated.getMetadata().setSmashwordsRating(4.5);
+            em.merge(rated.getMetadata());
+            BookEntity low = createBook("Low");
+            low.getMetadata().setSmashwordsRating(2.0);
+            em.merge(low.getMetadata());
+            em.flush();
+            em.clear();
+
+            List<Long> ids = findMatchingIds(singleRule(RuleField.SMASHWORDS_RATING, RuleOperator.GREATER_THAN, "4"));
+            assertThat(ids).contains(rated.getId());
+            assertThat(ids).doesNotContain(low.getId());
+        }
+    }
+
+    @Nested
     class DateFinishedRelativeTests {
         @Test
         void thisPeriod_year_matchesThisYearFinished() {

@@ -75,6 +75,7 @@ export class ViewPreferencesComponent implements OnInit, OnDestroy {
     {field: 'hardcoverReviewCount', translationKey: 'sortHardcoverCount'},
     {field: 'ranobedbRating', translationKey: 'sortRanobedbRating'},
     {field: 'applebooksRating', translationKey: 'sortApplebooksRating'},
+    {field: 'smashwordsRating', translationKey: 'sortSmashwordsRating'},
     {field: 'narrator', translationKey: 'sortNarrator'},
     {field: 'pageCount', translationKey: 'sortPages'},
     {field: 'random', translationKey: 'sortRandom'},

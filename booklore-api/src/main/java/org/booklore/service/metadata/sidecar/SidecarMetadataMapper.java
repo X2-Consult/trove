@@ -108,7 +108,8 @@ public class SidecarMetadataMapper {
                     .lubimyczytacId(ids.getLubimyczytacId())
                     .ranobedbId(ids.getRanobedbId())
                     .audibleId(ids.getAudibleId())
-                    .applebooksId(ids.getApplebooksId());
+                    .applebooksId(ids.getApplebooksId())
+                    .smashwordsId(ids.getSmashwordsId());
         }
 
         if (m.getRatings() != null) {
@@ -138,6 +139,10 @@ public class SidecarMetadataMapper {
             if (r.getApplebooks() != null) {
                 builder.applebooksRating(r.getApplebooks().getAverage())
                         .applebooksReviewCount(r.getApplebooks().getCount());
+            }
+            if (r.getSmashwords() != null) {
+                builder.smashwordsRating(r.getSmashwords().getAverage())
+                        .smashwordsReviewCount(r.getSmashwords().getCount());
             }
         }
 
@@ -202,6 +207,7 @@ public class SidecarMetadataMapper {
                 .ranobedbId(entity.getRanobedbId())
                 .audibleId(entity.getAudibleId())
                 .applebooksId(entity.getApplebooksId())
+                .smashwordsId(entity.getSmashwordsId())
                 .build();
     }
 
@@ -214,6 +220,7 @@ public class SidecarMetadataMapper {
                 .ranobedb(buildRating(entity.getRanobedbRating(), null))
                 .audible(buildRating(entity.getAudibleRating(), entity.getAudibleReviewCount()))
                 .applebooks(buildRating(entity.getApplebooksRating(), entity.getApplebooksReviewCount()))
+                .smashwords(buildRating(entity.getSmashwordsRating(), entity.getSmashwordsReviewCount()))
                 .build();
     }
 

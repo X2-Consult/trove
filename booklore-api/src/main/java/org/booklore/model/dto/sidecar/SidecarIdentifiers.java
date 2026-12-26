@@ -21,5 +21,6 @@ public class SidecarIdentifiers {
     private String lubimyczytacId;
     private String ranobedbId;
     private String applebooksId;
+    private String smashwordsId;
     private String audibleId;
 }

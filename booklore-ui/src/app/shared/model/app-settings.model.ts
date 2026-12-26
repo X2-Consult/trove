@@ -26,9 +26,11 @@ export interface MetadataMatchWeights {
   lubimyczytacRating: number;
   ranobedbRating: number;
   applebooksRating: number;
+  smashwordsRating: number;
   audibleRating: number;
   audibleReviewCount: number;
   applebooksReviewCount: number;
+  smashwordsReviewCount: number;
   coverImage: number;
 }
 
@@ -240,12 +242,15 @@ export interface MetadataProviderSpecificFields {
   lubimyczytacRating: boolean;
   ranobedbId: boolean;
   applebooksId: boolean;
+  smashwordsId: boolean;
   ranobedbRating: boolean;
   applebooksRating: boolean;
+  smashwordsRating: boolean;
   audibleId: boolean;
   audibleRating: boolean;
   audibleReviewCount: boolean;
   applebooksReviewCount: boolean;
+  smashwordsReviewCount: boolean;
 }
 
 export enum AppSettingKey {

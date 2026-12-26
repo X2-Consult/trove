@@ -30,6 +30,7 @@ export class MetadataMatchWeightsComponent implements OnInit {
     'amazonRating', 'amazonReviewCount', 'goodreadsRating', 'goodreadsReviewCount',
     'hardcoverRating', 'hardcoverReviewCount', 'audibleRating', 'audibleReviewCount',
     'applebooksRating', 'applebooksReviewCount',
+    'smashwordsRating', 'smashwordsReviewCount',
     'doubanRating', 'doubanReviewCount', 'ranobedbRating'
   ];
 
@@ -71,9 +72,11 @@ export class MetadataMatchWeightsComponent implements OnInit {
       doubanReviewCount: [0, [Validators.required, Validators.min(0)]],
       ranobedbRating: [0, [Validators.required, Validators.min(0)]],
       applebooksRating: [0, [Validators.required, Validators.min(0)]],
+      smashwordsRating: [0, [Validators.required, Validators.min(0)]],
       audibleRating: [0, [Validators.required, Validators.min(0)]],
       audibleReviewCount: [0, [Validators.required, Validators.min(0)]],
       applebooksReviewCount: [0, [Validators.required, Validators.min(0)]],
+      smashwordsReviewCount: [0, [Validators.required, Validators.min(0)]],
       coverImage: [0, [Validators.required, Validators.min(0)]],
     });
     this.appSettings$

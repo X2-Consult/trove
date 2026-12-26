@@ -71,6 +71,7 @@ export type RuleField =
   | 'hardcoverReviewCount'
   | 'ranobedbRating'
   | 'applebooksRating'
+  | 'smashwordsRating'
   | 'personalRating'
   | 'fileType'
   | 'fileSize'
@@ -89,7 +90,9 @@ export type RuleField =
   | 'audibleRating'
   | 'audibleReviewCount'
   | 'applebooksReviewCount'
+  | 'smashwordsReviewCount'
   | 'abridged'
+  | 'boxSet'
   | 'audiobookDuration'
   | 'audiobookCodec'
   | 'audiobookChapterCount'
@@ -177,6 +180,7 @@ const FIELD_CONFIGS: Record<RuleField, FullFieldConfig> = {
   hardcoverReviewCount: {label: 'hardcoverReviewCount', type: 'number'},
   ranobedbRating: {label: 'ranobedbRating', type: 'decimal', max: 5},
   applebooksRating: {label: 'applebooksRating', type: 'decimal', max: 5},
+  smashwordsRating: {label: 'smashwordsRating', type: 'decimal', max: 5},
   addedOn: {label: 'addedOn', type: 'date'},
   lubimyczytacRating: {label: 'lubimyczytacRating', type: 'decimal', max: 5},
   description: {label: 'description'},
@@ -186,7 +190,9 @@ const FIELD_CONFIGS: Record<RuleField, FullFieldConfig> = {
   audibleRating: {label: 'audibleRating', type: 'decimal', max: 5},
   audibleReviewCount: {label: 'audibleReviewCount', type: 'number'},
   applebooksReviewCount: {label: 'applebooksReviewCount', type: 'number'},
+  smashwordsReviewCount: {label: 'smashwordsReviewCount', type: 'number'},
   abridged: {label: 'abridged', type: 'boolean'},
+  boxSet: {label: 'boxSet', type: 'boolean'},
   audiobookDuration: {label: 'audiobookDuration', type: 'number'},
   audiobookCodec: {label: 'audiobookCodec'},
   audiobookChapterCount: {label: 'audiobookChapterCount', type: 'number'},
@@ -207,9 +213,9 @@ interface FieldGroup {
 const FIELD_GROUPS: FieldGroup[] = [
   { translationKey: 'organization', fields: ['library', 'shelf', 'readStatus', 'readingProgress'] },
   { translationKey: 'bookInfo', fields: ['title', 'subtitle', 'description', 'authors', 'categories', 'publisher', 'language', 'pageCount', 'ageRating', 'contentRating'] },
-  { translationKey: 'series', fields: ['seriesName', 'seriesNumber', 'seriesTotal', 'seriesStatus', 'seriesGaps', 'seriesPosition'] },
+  { translationKey: 'series', fields: ['seriesName', 'seriesNumber', 'seriesTotal', 'boxSet', 'seriesStatus', 'seriesGaps', 'seriesPosition'] },
   { translationKey: 'dates', fields: ['publishedDate', 'dateFinished', 'lastReadTime', 'addedOn'] },
-  { translationKey: 'ratingsReviews', fields: ['personalRating', 'amazonRating', 'amazonReviewCount', 'goodreadsRating', 'goodreadsReviewCount', 'hardcoverRating', 'hardcoverReviewCount', 'ranobedbRating', 'lubimyczytacRating', 'audibleRating', 'audibleReviewCount', 'applebooksRating', 'applebooksReviewCount'] },
+  { translationKey: 'ratingsReviews', fields: ['personalRating', 'amazonRating', 'amazonReviewCount', 'goodreadsRating', 'goodreadsReviewCount', 'hardcoverRating', 'hardcoverReviewCount', 'ranobedbRating', 'lubimyczytacRating', 'audibleRating', 'audibleReviewCount', 'applebooksRating', 'applebooksReviewCount', 'smashwordsRating', 'smashwordsReviewCount'] },
   { translationKey: 'qualityMetadata', fields: ['metadataScore', 'metadataPresence'] },
   { translationKey: 'tagsMoods', fields: ['moods', 'tags'] },
   { translationKey: 'audiobook', fields: ['narrator', 'abridged', 'audiobookDuration', 'audiobookCodec', 'audiobookChapterCount', 'audiobookBitrate'] },
@@ -380,6 +386,7 @@ export class MagicShelfComponent implements OnInit {
         {label: this.t.translate('magicShelf.metadataFields.seriesName'), value: 'seriesName'},
         {label: this.t.translate('magicShelf.metadataFields.seriesNumber'), value: 'seriesNumber'},
         {label: this.t.translate('magicShelf.metadataFields.seriesTotal'), value: 'seriesTotal'},
+        {label: this.t.translate('magicShelf.metadataFields.boxSet'), value: 'boxSet'},
       ]},
       { label: this.t.translate('magicShelf.metadataFieldGroups.identifiers'), items: [
         {label: this.t.translate('magicShelf.metadataFields.isbn13'), value: 'isbn13'},
@@ -397,6 +404,7 @@ export class MagicShelfComponent implements OnInit {
         {label: this.t.translate('magicShelf.metadataFields.hardcoverRating'), value: 'hardcoverRating'},
         {label: this.t.translate('magicShelf.metadataFields.ranobedbRating'), value: 'ranobedbRating'},
         {label: this.t.translate('magicShelf.metadataFields.applebooksRating'), value: 'applebooksRating'},
+        {label: this.t.translate('magicShelf.metadataFields.smashwordsRating'), value: 'smashwordsRating'},
         {label: this.t.translate('magicShelf.metadataFields.lubimyczytacRating'), value: 'lubimyczytacRating'},
         {label: this.t.translate('magicShelf.metadataFields.audibleRating'), value: 'audibleRating'},
       ]},
@@ -406,6 +414,7 @@ export class MagicShelfComponent implements OnInit {
         {label: this.t.translate('magicShelf.metadataFields.hardcoverReviewCount'), value: 'hardcoverReviewCount'},
         {label: this.t.translate('magicShelf.metadataFields.audibleReviewCount'), value: 'audibleReviewCount'},
         {label: this.t.translate('magicShelf.metadataFields.applebooksReviewCount'), value: 'applebooksReviewCount'},
+        {label: this.t.translate('magicShelf.metadataFields.smashwordsReviewCount'), value: 'smashwordsReviewCount'},
       ]},
       { label: this.t.translate('magicShelf.metadataFieldGroups.externalIds'), items: [
         {label: this.t.translate('magicShelf.metadataFields.goodreadsId'), value: 'goodreadsId'},
@@ -415,6 +424,7 @@ export class MagicShelfComponent implements OnInit {
         {label: this.t.translate('magicShelf.metadataFields.lubimyczytacId'), value: 'lubimyczytacId'},
         {label: this.t.translate('magicShelf.metadataFields.ranobedbId'), value: 'ranobedbId'},
         {label: this.t.translate('magicShelf.metadataFields.applebooksId'), value: 'applebooksId'},
+        {label: this.t.translate('magicShelf.metadataFields.smashwordsId'), value: 'smashwordsId'},
         {label: this.t.translate('magicShelf.metadataFields.comicvineId'), value: 'comicvineId'},
       ]},
       { label: this.t.translate('magicShelf.metadataFieldGroups.audiobook'), items: [

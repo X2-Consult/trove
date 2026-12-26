@@ -65,7 +65,9 @@ public class MetadataMatchService {
         if (isPositive(metadata.getHardcoverReviewCount(), metadata.getHardcoverReviewCountLocked())) score += weights.getHardcoverReviewCount();
         if (isPositive(metadata.getRanobedbRating(), metadata.getRanobedbRatingLocked())) score += weights.getRanobedbRating();
         if (isPositive(metadata.getApplebooksRating(), metadata.getApplebooksRatingLocked())) score += weights.getApplebooksRating();
+        if (isPositive(metadata.getSmashwordsRating(), metadata.getSmashwordsRatingLocked())) score += weights.getSmashwordsRating();
         if (isPositive(metadata.getApplebooksReviewCount(), metadata.getApplebooksReviewCountLocked())) score += weights.getApplebooksReviewCount();
+        if (isPositive(metadata.getSmashwordsReviewCount(), metadata.getSmashwordsReviewCountLocked())) score += weights.getSmashwordsReviewCount();
         if (metadata.getCoverUpdatedOn() != null || Boolean.TRUE.equals(metadata.getCoverLocked())) score += weights.getCoverImage();
 
         return (score / totalWeight) * 100f;

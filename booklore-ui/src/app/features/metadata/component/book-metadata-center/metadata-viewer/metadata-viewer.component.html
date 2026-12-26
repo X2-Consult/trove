@@ -186,7 +186,7 @@
               </p-button>
             </div>
 
-            @if (book?.metadata?.amazonRating || book?.metadata?.asin || book?.metadata?.goodreadsRating || book?.metadata?.goodreadsId || book?.metadata?.hardcoverRating || book?.metadata?.hardcoverId || book?.metadata?.lubimyczytacRating || book?.metadata?.lubimyczytacId || book?.metadata?.ranobedbRating || book?.metadata?.ranobedbId || book?.metadata?.audibleRating || book?.metadata?.audibleId || book?.metadata?.applebooksRating || book?.metadata?.applebooksId || book?.metadata?.googleId) {
+            @if (book?.metadata?.amazonRating || book?.metadata?.asin || book?.metadata?.goodreadsRating || book?.metadata?.goodreadsId || book?.metadata?.hardcoverRating || book?.metadata?.hardcoverId || book?.metadata?.lubimyczytacRating || book?.metadata?.lubimyczytacId || book?.metadata?.ranobedbRating || book?.metadata?.ranobedbId || book?.metadata?.audibleRating || book?.metadata?.audibleId || book?.metadata?.applebooksRating || book?.metadata?.applebooksId || book?.metadata?.smashwordsRating || book?.metadata?.smashwordsId || book?.metadata?.googleId) {
               <div class="gradient-divider"></div>
             }
 
@@ -283,6 +283,22 @@
                   <img src="https://www.apple.com/favicon.ico" alt="Apple Books" class="rating-favicon"/>
                   @if (book?.metadata?.applebooksRating) {
                     <span class="rating-value">{{ getRatingPercent(book.metadata!.applebooksRating) }}%</span>
+                  }
+                </a>
+              }
+
+              @if (book?.metadata?.smashwordsRating || book?.metadata?.smashwordsId) {
+                <a
+                  class="rating-link"
+                  [href]="'https://www.smashwords.com/books/view/' + (book.metadata?.smashwordsId ?? '')"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  [pTooltip]="book?.metadata?.smashwordsRating ? getRatingTooltip(book, 'smashwords') : undefined"
+                  tooltipPosition="top"
+                >
+                  <img src="https://www.smashwords.com/favicon.ico" alt="Smashwords" class="rating-favicon"/>
+                  @if (book?.metadata?.smashwordsRating) {
+                    <span class="rating-value">{{ getRatingPercent(book.metadata!.smashwordsRating) }}%</span>
                   }
                 </a>
               }

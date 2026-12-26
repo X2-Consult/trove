@@ -168,6 +168,13 @@ public class MetadataCopyHelper {
         }
     }
 
+    public void copySmashwordsId(boolean clear, Consumer<String> consumer) {
+        if (!isLocked(metadata.getSmashwordsIdLocked())) {
+            if (clear) consumer.accept(null);
+            else if (metadata.getSmashwordsId() != null) consumer.accept(metadata.getSmashwordsId());
+        }
+    }
+
     public void copyAuthors(boolean clear, Consumer<Set<String>> consumer) {
         if (!isLocked(metadata.getAuthorsLocked())) {
             if (clear) {
@@ -273,6 +280,13 @@ public class MetadataCopyHelper {
         if (!isLocked(metadata.getApplebooksRatingLocked())) {
             if (clear) consumer.accept(null);
             else if (metadata.getApplebooksRating() != null) consumer.accept(metadata.getApplebooksRating());
+        }
+    }
+
+    public void copySmashwordsRating(boolean clear, Consumer<Double> consumer) {
+        if (!isLocked(metadata.getSmashwordsRatingLocked())) {
+            if (clear) consumer.accept(null);
+            else if (metadata.getSmashwordsRating() != null) consumer.accept(metadata.getSmashwordsRating());
         }
     }
 

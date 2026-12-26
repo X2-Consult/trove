@@ -68,9 +68,12 @@ public class MetadataRefreshOptions {
         private FieldProvider lubimyczytacRating;
         private FieldProvider ranobedbId;
         private FieldProvider applebooksId;
+        private FieldProvider smashwordsId;
         private FieldProvider ranobedbRating;
         private FieldProvider applebooksRating;
+        private FieldProvider smashwordsRating;
         private FieldProvider applebooksReviewCount;
+        private FieldProvider smashwordsReviewCount;
         private FieldProvider moods;
         private FieldProvider tags;
     }
@@ -157,11 +160,17 @@ public class MetadataRefreshOptions {
         @Builder.Default @JsonSetter(nulls = Nulls.SKIP)
         private boolean applebooksId = true;
         @Builder.Default @JsonSetter(nulls = Nulls.SKIP)
+        private boolean smashwordsId = true;
+        @Builder.Default @JsonSetter(nulls = Nulls.SKIP)
         private boolean ranobedbRating = true;
         @Builder.Default @JsonSetter(nulls = Nulls.SKIP)
         private boolean applebooksRating = true;
         @Builder.Default @JsonSetter(nulls = Nulls.SKIP)
+        private boolean smashwordsRating = true;
+        @Builder.Default @JsonSetter(nulls = Nulls.SKIP)
         private boolean applebooksReviewCount = true;
+        @Builder.Default @JsonSetter(nulls = Nulls.SKIP)
+        private boolean smashwordsReviewCount = true;
         @Builder.Default @JsonSetter(nulls = Nulls.SKIP)
         private boolean moods = true;
         @Builder.Default @JsonSetter(nulls = Nulls.SKIP)
@@ -202,9 +211,12 @@ public class MetadataRefreshOptions {
             this.lubimyczytacRating = true;
             this.ranobedbId = true;
             this.applebooksId = true;
+            this.smashwordsId = true;
             this.ranobedbRating = true;
             this.applebooksRating = true;
+            this.smashwordsRating = true;
             this.applebooksReviewCount = true;
+            this.smashwordsReviewCount = true;
             this.moods = true;
             this.tags = true;
         }

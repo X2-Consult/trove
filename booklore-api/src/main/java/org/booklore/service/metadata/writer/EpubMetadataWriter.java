@@ -205,6 +205,13 @@ public class EpubMetadataWriter implements MetadataWriter {
                 }
                 hasChanges[0] = true;
             });
+            helper.copySmashwordsId(clear != null && clear.isSmashwordsId(), val -> {
+                removeIdentifierByUrn(metadataElement, "smashwords");
+                if (val != null && !val.isBlank()) {
+                    metadataElement.appendChild(createIdentifierElement(opfDoc, "smashwords", val));
+                }
+                hasChanges[0] = true;
+            });
 
             EpubCover.Written cover = null;
             if (StringUtils.isNotBlank(thumbnailUrl)) {
@@ -934,6 +941,10 @@ public class EpubMetadataWriter implements MetadataWriter {
 
         if (metadata.getApplebooksRating() != null && metadata.getApplebooksRating() > 0) {
             metadataElement.appendChild(createBookloreMetaElement(doc, "applebooks_rating", String.valueOf(metadata.getApplebooksRating()), epub3));
+        }
+
+        if (metadata.getSmashwordsRating() != null && metadata.getSmashwordsRating() > 0) {
+            metadataElement.appendChild(createBookloreMetaElement(doc, "smashwords_rating", String.valueOf(metadata.getSmashwordsRating()), epub3));
         }
         
         if (metadata.getMoods() != null && !metadata.getMoods().isEmpty()) {

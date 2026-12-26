@@ -225,6 +225,11 @@ public class PdfMetadataExtractor implements FileMetadataExtractor {
                                     metadataBuilder.applebooksId(applebooks);
                                 }
 
+                                String smashwords = identifiers.get("smashwords");
+                                if (StringUtils.isNotBlank(smashwords)) {
+                                    metadataBuilder.smashwordsId(smashwords);
+                                }
+
                                 String hardcover = identifiers.get("hardcover");
                                 if (StringUtils.isNotBlank(hardcover)) {
                                     metadataBuilder.hardcoverId(hardcover);
@@ -425,6 +430,11 @@ public class PdfMetadataExtractor implements FileMetadataExtractor {
                 builder.applebooksId(applebooksId.trim());
             }
 
+            String smashwordsId = extractBookloreField(xpath, doc, "smashwordsId");
+            if (StringUtils.isNotBlank(smashwordsId)) {
+                builder.smashwordsId(smashwordsId.trim());
+            }
+
             // Page count: Do NOT read from XMP metadata for PDFs.
             // The actual PDF page count (from pdf.getNumberOfPages()) is set earlier
             // and should not be overridden by metadata that describes the original book.
@@ -472,6 +482,7 @@ public class PdfMetadataExtractor implements FileMetadataExtractor {
             extractBookloreRating(xpath, doc, "lubimyczytacRating", "LubimyczytacRating", builder::lubimyczytacRating);
             extractBookloreRating(xpath, doc, "ranobedbRating", "RanobedbRating", builder::ranobedbRating);
             extractBookloreRating(xpath, doc, "applebooksRating", "ApplebooksRating", builder::applebooksRating);
+            extractBookloreRating(xpath, doc, "smashwordsRating", "SmashwordsRating", builder::smashwordsRating);
             
             // User rating
             extractBookloreRating(xpath, doc, "rating", "Rating", builder::rating);

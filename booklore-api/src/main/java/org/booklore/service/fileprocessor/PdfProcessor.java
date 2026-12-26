@@ -164,6 +164,9 @@ public class PdfProcessor extends AbstractFileProcessor implements BookFileProce
             if (StringUtils.isNotBlank(extracted.getApplebooksId())) {
                 bookEntity.getMetadata().setApplebooksId(extracted.getApplebooksId());
             }
+            if (StringUtils.isNotBlank(extracted.getSmashwordsId())) {
+                bookEntity.getMetadata().setSmashwordsId(extracted.getSmashwordsId());
+            }
             if (StringUtils.isNotBlank(extracted.getLubimyczytacId())) {
                 bookEntity.getMetadata().setLubimyczytacId(extracted.getLubimyczytacId());
             }
@@ -203,6 +206,9 @@ public class PdfProcessor extends AbstractFileProcessor implements BookFileProce
             }
             if (extracted.getApplebooksRating() != null) {
                 bookEntity.getMetadata().setApplebooksRating(extracted.getApplebooksRating());
+            }
+            if (extracted.getSmashwordsRating() != null) {
+                bookEntity.getMetadata().setSmashwordsRating(extracted.getSmashwordsRating());
             }
             if (extracted.getRating() != null) {
                 bookEntity.getMetadata().setRating(extracted.getRating());

@@ -22,10 +22,13 @@ public class MetadataProviderSpecificFields {
     private Boolean lubimyczytacRating;
     private Boolean ranobedbId;
     private Boolean applebooksId;
+    private Boolean smashwordsId;
     private Boolean ranobedbRating;
     private Boolean applebooksRating;
+    private Boolean smashwordsRating;
     private Boolean audibleId;
     private Boolean audibleRating;
     private Boolean audibleReviewCount;
     private Boolean applebooksReviewCount;
+    private Boolean smashwordsReviewCount;
 }

@@ -22,6 +22,7 @@ export class TableColumnPreferenceService {
     'goodreadsRating', 'goodreadsReviewCount', 'hardcoverRating', 'hardcoverReviewCount',
     'ranobedbRating',
     'applebooksRating',
+    'smashwordsRating',
   ];
 
   private readonly fallbackPreferences: TableColumnPreference[] = this.allAvailableFields.map((field, index) => ({

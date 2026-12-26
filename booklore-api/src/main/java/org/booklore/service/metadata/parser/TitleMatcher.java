@@ -68,6 +68,14 @@ public final class TitleMatcher {
      * sets and not its single books.
      */
     public static boolean matches(String wanted, String candidate, boolean wantedIsBoxSet) {
+        return matches(wanted, candidate, wantedIsBoxSet, false);
+    }
+
+    /**
+     * {@link #matches(String, String, boolean)} for a candidate its source marks as a box set
+     * ({@code candidateIsBoxSet}), whose title may not say so either.
+     */
+    public static boolean matches(String wanted, String candidate, boolean wantedIsBoxSet, boolean candidateIsBoxSet) {
         if (wanted == null || wanted.isBlank() || candidate == null || candidate.isBlank()) {
             return true;
         }
@@ -77,7 +85,7 @@ public final class TitleMatcher {
         if (w.equals(c)) return true;
 
         boolean collection = wantedIsBoxSet || isCollection(w);
-        if (collection != isCollection(c)) return false;
+        if (collection != (candidateIsBoxSet || isCollection(c))) return false;
         if (collection) {
             // Compare what the box sets are called, not that they're box sets: "His Promise: Box Set"
             // isn't "Married to His High School Sweetheart: Box Set of Parts 10 - 12".
@@ -110,6 +118,19 @@ public final class TitleMatcher {
             return true;
         }
         return wordsMatch(w, c);
+    }
+
+    /**
+     * {@link #matches(String, String, boolean)}, and {@link #restMatchesWithout} for each of the
+     * series names given (the wanted book's, the candidate's): a title that's mostly its series name
+     * has to match on the rest, so a sibling volume isn't taken for the book.
+     */
+    public static boolean matchesBook(String wanted, String candidate, boolean wantedIsBoxSet, String... seriesNames) {
+        if (!matches(wanted, candidate, wantedIsBoxSet)) return false;
+        for (String series : seriesNames) {
+            if (!restMatchesWithout(series, wanted, candidate)) return false;
+        }
+        return true;
     }
 
     /** {@code normalized} without the words of {@code series}, or null when it doesn't contain them. */

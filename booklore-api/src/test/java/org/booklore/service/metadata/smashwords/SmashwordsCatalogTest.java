@@ -89,6 +89,16 @@ class SmashwordsCatalogTest {
         assertThat(kept.longDescription()).startsWith("Welcome to Boob Tube");
         assertThat(kept.shortDescription()).isNull();
         assertThat(kept.authorNames()).containsExactly("Mark Coker", "Lesleyann Coker");
+        assertThat(kept.rating()).isEqualTo(4.5);
+        assertThat(kept.ratingCount()).isEqualTo(2);
+        assertThat(kept.boxSet()).isTrue();
+        assertThat(catalog.findByIsbn("9781934117057").getFirst().boxSet()).isNull();
+
+        assertThat(catalog.findById("3")).extracting(SmashwordsBook::title).isEqualTo("Boob Tube (A Soap Opera Novel)");
+        assertThat(catalog.findById(" 12 ")).extracting(SmashwordsBook::id).isEqualTo("12");
+        assertThat(catalog.findById("999")).isNull();
+        assertThat(catalog.findById("3 OR 6")).isNull();
+        assertThat(catalog.findById(null)).isNull();
     }
 
     @Test
@@ -221,7 +231,7 @@ class SmashwordsCatalogTest {
             "contributors":[{"account":{"display_name":"Lesleyann Coker"},"role":"A01","ord":1},\
             {"account":{"display_name":"Mark Coker"},"role":"A01","ord":0}],\
             "long_description":"Welcome to Boob Tube, a novel.","short_description":"Actress Gina Martin lands a role.",\
-            "price":{"type":"FIXED_PRICE"},"published":true}""";
+            "price":{"type":"FIXED_PRICE"},"published":true,"rating":4.5,"ratingCount":2,"box_set":true}""";
     private static final String VOYAGERS = book("6", "World Voyagers", "9781934117057", "Philip Shelton", null, null);
     private static final String DRAGONS = book("12", "Dragons' Ónyx (Sword of Heavens #6)", null, "Jo Wright", "Sword of Heavens", "6");
 

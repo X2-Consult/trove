@@ -106,6 +106,7 @@ public class SmashwordsCatalog {
     private static final Pattern DIACRITICS = Pattern.compile("\\p{M}+");
     private static final Pattern APOSTROPHES = Pattern.compile("['’`]");
     private static final Pattern ISBN13 = Pattern.compile("97[89]\\d{10}");
+    private static final Pattern SMASHWORDS_ID = Pattern.compile("\\d{1,12}");
 
     /** Words, lower-cased; accents and apostrophes are taken off first by {@link #fold}. */
     static final Analyzer ANALYZER = new Analyzer() {
@@ -186,6 +187,15 @@ public class SmashwordsCatalog {
             return List.of();
         }
         return run(new TermQuery(new Term(F_ISBN, isbn13)), 5);
+    }
+
+    /** The book with this Smashwords ID, or null. */
+    public SmashwordsBook findById(String id) {
+        if (id == null || !SMASHWORDS_ID.matcher(id.strip()).matches()) {
+            return null;
+        }
+        List<SmashwordsBook> found = run(new TermQuery(new Term(F_ID, id.strip())), 1);
+        return found.isEmpty() ? null : found.getFirst();
     }
 
     /**
@@ -389,7 +399,8 @@ public class SmashwordsCatalog {
         boolean hasLong = !isBlank(b.longDescription());
         return new SmashwordsBook(b.id(), b.title(), b.contributors(), b.isbn13(), b.language(),
                 hasLong ? b.longDescription() : null, hasLong ? null : b.shortDescription(),
-                b.categories(), b.series(), b.publisher(), b.publicationDate(), b.originalPublicationDate(), b.coverUrl(), null);
+                b.categories(), b.series(), b.publisher(), b.publicationDate(), b.originalPublicationDate(), b.coverUrl(), null,
+                b.rating(), b.ratingCount(), Boolean.TRUE.equals(b.boxSet()) ? Boolean.TRUE : null);
     }
 
     /** Lower-cased, accents and apostrophes taken off ("Dragons' Ónyx" reads as "dragons onyx"). */

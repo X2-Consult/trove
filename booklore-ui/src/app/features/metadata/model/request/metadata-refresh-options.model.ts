@@ -54,12 +54,15 @@ export interface FieldOptions {
   lubimyczytacRating: FieldProvider;
   ranobedbId: FieldProvider;
   applebooksId: FieldProvider;
+  smashwordsId: FieldProvider;
   ranobedbRating: FieldProvider;
   applebooksRating: FieldProvider;
+  smashwordsRating: FieldProvider;
   audibleId: FieldProvider;
   audibleRating: FieldProvider;
   audibleReviewCount: FieldProvider;
   applebooksReviewCount: FieldProvider;
+  smashwordsReviewCount: FieldProvider;
   moods: FieldProvider;
   tags: FieldProvider;
 }

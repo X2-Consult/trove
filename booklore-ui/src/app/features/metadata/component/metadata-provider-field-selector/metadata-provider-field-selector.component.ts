@@ -26,6 +26,7 @@ export class MetadataProviderFieldSelectorComponent implements OnInit {
     {labelKey: 'hardcover', fields: ['hardcoverId', 'hardcoverBookId', 'hardcoverRating', 'hardcoverReviewCount']},
     {labelKey: 'audible', fields: ['audibleId', 'audibleRating', 'audibleReviewCount']},
     {labelKey: 'applebooks', fields: ['applebooksId', 'applebooksRating', 'applebooksReviewCount']},
+    {labelKey: 'smashwords', fields: ['smashwordsId', 'smashwordsRating', 'smashwordsReviewCount']},
     {labelKey: 'comicvine', fields: ['comicvineId']},
     {labelKey: 'lubimyczytac', fields: ['lubimyczytacId', 'lubimyczytacRating']},
     {labelKey: 'ranobedb', fields: ['ranobedbId', 'ranobedbRating']}
@@ -48,7 +49,8 @@ export class MetadataProviderFieldSelectorComponent implements OnInit {
     'lubimyczytacId', 'lubimyczytacRating',
     'ranobedbId', 'ranobedbRating',
     'audibleId', 'audibleRating', 'audibleReviewCount',
-    'applebooksId', 'applebooksRating', 'applebooksReviewCount'
+    'applebooksId', 'applebooksRating', 'applebooksReviewCount',
+    'smashwordsId', 'smashwordsRating', 'smashwordsReviewCount'
   ];
 
   ngOnInit(): void {

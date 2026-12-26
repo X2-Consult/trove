@@ -29,6 +29,7 @@ export const SORT_OPTION_LABEL_KEYS: Readonly<Record<string, string>> = {
   hardcoverReviewCount: 'book.sorting.options.hardcoverReviewCount',
   ranobedbRating: 'book.sorting.options.ranobedbRating',
   applebooksRating: 'book.sorting.options.applebooksRating',
+  smashwordsRating: 'book.sorting.options.smashwordsRating',
   narrator: 'book.sorting.options.narrator',
   pageCount: 'book.sorting.options.pageCount',
   random: 'book.sorting.options.random'
@@ -61,6 +62,7 @@ const SORT_FIELDS: { field: string; defaultLabel: string }[] = [
   {field: 'hardcoverReviewCount', defaultLabel: 'Hardcover #'},
   {field: 'ranobedbRating', defaultLabel: 'Ranobedb Rating'},
   {field: 'applebooksRating', defaultLabel: 'Apple Books Rating'},
+  {field: 'smashwordsRating', defaultLabel: 'Smashwords Rating'},
   {field: 'narrator', defaultLabel: 'Narrator'},
   {field: 'pageCount', defaultLabel: 'Pages'},
   {field: 'random', defaultLabel: 'Random'},

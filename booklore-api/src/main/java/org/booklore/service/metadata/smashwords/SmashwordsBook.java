@@ -27,7 +27,19 @@ public record SmashwordsBook(
         @JsonProperty("publication_date") Long publicationDate,
         @JsonProperty("original_publication_date") Long originalPublicationDate,
         @JsonProperty("cover_url") String coverUrl,
-        Boolean published) {
+        Boolean published,
+        /** Average rating out of 5, on the few books that have been rated. */
+        Double rating,
+        @JsonProperty("ratingCount") Integer ratingCount,
+        /** Smashwords' own mark for a box set or bundle; some box sets don't have it, and their titles say so instead. */
+        @JsonProperty("box_set") Boolean boxSet) {
+
+    public SmashwordsBook(String id, String title, List<Contributor> contributors, String isbn13, Language language,
+                          String longDescription, String shortDescription, List<Category> categories, List<Series> series,
+                          Publisher publisher, Long publicationDate, Long originalPublicationDate, String coverUrl, Boolean published) {
+        this(id, title, contributors, isbn13, language, longDescription, shortDescription, categories, series, publisher,
+                publicationDate, originalPublicationDate, coverUrl, published, null, null, null);
+    }
 
     /** The authors (role A01) in their listed order; the editors (B01) when there's no author, as for anthologies. */
     public List<String> authorNames() {

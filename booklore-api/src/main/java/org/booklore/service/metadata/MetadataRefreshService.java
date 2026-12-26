@@ -410,8 +410,11 @@ public class MetadataRefreshService {
             addProviderToSet(fieldOptions.getRanobedbId(), uniqueProviders, appSettings);
             addProviderToSet(fieldOptions.getRanobedbRating(), uniqueProviders, appSettings);
             addProviderToSet(fieldOptions.getApplebooksId(), uniqueProviders, appSettings);
+            addProviderToSet(fieldOptions.getSmashwordsId(), uniqueProviders, appSettings);
             addProviderToSet(fieldOptions.getApplebooksRating(), uniqueProviders, appSettings);
+            addProviderToSet(fieldOptions.getSmashwordsRating(), uniqueProviders, appSettings);
             addProviderToSet(fieldOptions.getApplebooksReviewCount(), uniqueProviders, appSettings);
+            addProviderToSet(fieldOptions.getSmashwordsReviewCount(), uniqueProviders, appSettings);
             addProviderToSet(fieldOptions.getMoods(), uniqueProviders, appSettings);
             addProviderToSet(fieldOptions.getTags(), uniqueProviders, appSettings);
         }
@@ -743,6 +746,30 @@ public class MetadataRefreshService {
             }
         } else if (isReplaceAll && existingMetadata != null) {
             metadata.setApplebooksReviewCount(existingMetadata.getApplebooksReviewCount());
+        }
+
+        if (enabledFields.isSmashwordsId()) {
+            if (metadataMap.containsKey(Smashwords)) {
+                metadata.setSmashwordsId(metadataMap.get(Smashwords).getSmashwordsId());
+            }
+        } else if (isReplaceAll && existingMetadata != null) {
+            metadata.setSmashwordsId(existingMetadata.getSmashwordsId());
+        }
+
+        if (enabledFields.isSmashwordsRating()) {
+            if (metadataMap.containsKey(Smashwords)) {
+                metadata.setSmashwordsRating(metadataMap.get(Smashwords).getSmashwordsRating());
+            }
+        } else if (isReplaceAll && existingMetadata != null) {
+            metadata.setSmashwordsRating(existingMetadata.getSmashwordsRating());
+        }
+
+        if (enabledFields.isSmashwordsReviewCount()) {
+            if (metadataMap.containsKey(Smashwords)) {
+                metadata.setSmashwordsReviewCount(metadataMap.get(Smashwords).getSmashwordsReviewCount());
+            }
+        } else if (isReplaceAll && existingMetadata != null) {
+            metadata.setSmashwordsReviewCount(existingMetadata.getSmashwordsReviewCount());
         }
 
         if (enabledFields.isMoods()) {

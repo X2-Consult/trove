@@ -133,8 +133,10 @@ public class MobiProcessor extends AbstractFileProcessor implements BookFileProc
         metadata.setComicvineId(truncate(mobiMetadata.getComicvineId(), 100));
         metadata.setRanobedbId(truncate(mobiMetadata.getRanobedbId(), 100));
         metadata.setApplebooksId(truncate(mobiMetadata.getApplebooksId(), 100));
+        metadata.setSmashwordsId(truncate(mobiMetadata.getSmashwordsId(), 100));
         metadata.setRanobedbRating(mobiMetadata.getRanobedbRating());
         metadata.setApplebooksRating(mobiMetadata.getApplebooksRating());
+        metadata.setSmashwordsRating(mobiMetadata.getSmashwordsRating());
 
         bookCreatorService.addAuthorsToBook(mobiMetadata.getAuthors(), bookEntity);
 

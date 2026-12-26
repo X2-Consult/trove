@@ -269,14 +269,14 @@ public class BookRuleEvaluatorService {
             case "title", "subtitle", "description", "publisher", "language", "seriesName",
                  "isbn13", "isbn10", "asin", "contentRating", "narrator",
                  "goodreadsId", "hardcoverId", "googleId", "audibleId",
-                 "lubimyczytacId", "ranobedbId", "comicvineId", "applebooksId" ->
+                 "lubimyczytacId", "ranobedbId", "comicvineId", "applebooksId", "smashwordsId" ->
                     stringPresence(cb, root.get("metadata").get(metadataField));
 
             // Numeric/date/boolean fields on BookMetadataEntity
-            case "pageCount", "seriesNumber", "seriesTotal", "ageRating", "publishedDate", "abridged",
-                 "amazonRating", "goodreadsRating", "hardcoverRating", "ranobedbRating", "applebooksRating",
+            case "pageCount", "seriesNumber", "seriesTotal", "ageRating", "publishedDate", "abridged", "boxSet",
+                 "amazonRating", "goodreadsRating", "hardcoverRating", "ranobedbRating", "applebooksRating", "smashwordsRating",
                  "lubimyczytacRating", "audibleRating",
-                 "amazonReviewCount", "goodreadsReviewCount", "hardcoverReviewCount", "audibleReviewCount", "applebooksReviewCount" ->
+                 "amazonReviewCount", "goodreadsReviewCount", "hardcoverReviewCount", "audibleReviewCount", "applebooksReviewCount", "smashwordsReviewCount" ->
                     cb.isNotNull(root.get("metadata").get(metadataField));
 
             default -> cb.conjunction();
@@ -782,6 +782,7 @@ public class BookRuleEvaluatorService {
             case HARDCOVER_REVIEW_COUNT -> root.get("metadata").get("hardcoverReviewCount");
             case RANOBEDB_RATING -> root.get("metadata").get("ranobedbRating");
             case APPLEBOOKS_RATING -> root.get("metadata").get("applebooksRating");
+            case SMASHWORDS_RATING -> root.get("metadata").get("smashwordsRating");
             case AGE_RATING -> root.get("metadata").get("ageRating");
             case CONTENT_RATING -> root.get("metadata").get("contentRating");
             case ADDED_ON -> root.get("addedOn");
@@ -791,7 +792,9 @@ public class BookRuleEvaluatorService {
             case AUDIBLE_RATING -> root.get("metadata").get("audibleRating");
             case AUDIBLE_REVIEW_COUNT -> root.get("metadata").get("audibleReviewCount");
             case APPLEBOOKS_REVIEW_COUNT -> root.get("metadata").get("applebooksReviewCount");
+            case SMASHWORDS_REVIEW_COUNT -> root.get("metadata").get("smashwordsReviewCount");
             case ABRIDGED -> root.get("metadata").get("abridged");
+            case BOX_SET -> root.get("metadata").get("boxSet");
             case AUDIOBOOK_DURATION -> root.join("bookFiles", JoinType.LEFT).get("durationSeconds");
             case AUDIOBOOK_CODEC -> root.join("bookFiles", JoinType.LEFT).get("codec");
             case AUDIOBOOK_CHAPTER_COUNT -> root.join("bookFiles", JoinType.LEFT).get("chapterCount");
@@ -901,7 +904,7 @@ public class BookRuleEvaluatorService {
             return value.toString();
         }
 
-        if (field == RuleField.ABRIDGED || field == RuleField.IS_PHYSICAL) {
+        if (field == RuleField.ABRIDGED || field == RuleField.BOX_SET || field == RuleField.IS_PHYSICAL) {
             return Boolean.valueOf(value.toString());
         }
 
@@ -955,6 +958,7 @@ public class BookRuleEvaluatorService {
             RuleField.LUBIMYCZYTAC_RATING, RuleField.RANOBEDB_RATING,
             RuleField.AUDIBLE_RATING, RuleField.AUDIBLE_REVIEW_COUNT,
             RuleField.APPLEBOOKS_RATING, RuleField.APPLEBOOKS_REVIEW_COUNT,
+            RuleField.SMASHWORDS_RATING, RuleField.SMASHWORDS_REVIEW_COUNT,
             RuleField.AUDIOBOOK_CHAPTER_COUNT, RuleField.AUDIOBOOK_BITRATE
     );
 

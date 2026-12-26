@@ -450,11 +450,13 @@ public class CbxMetadataExtractor implements FileMetadataExtractor {
                 case "LubimyczytacRating" -> safeParseDouble(value, builder::lubimyczytacRating);
                 case "RanobedbRating" -> safeParseDouble(value, builder::ranobedbRating);
                 case "ApplebooksRating" -> safeParseDouble(value, builder::applebooksRating);
+                case "SmashwordsRating" -> safeParseDouble(value, builder::smashwordsRating);
                 case "HardcoverBookId" -> builder.hardcoverBookId(value);
                 case "HardcoverId" -> builder.hardcoverId(value);
                 case "LubimyczytacId" -> builder.lubimyczytacId(value);
                 case "RanobedbId" -> builder.ranobedbId(value);
                 case "ApplebooksId" -> builder.applebooksId(value);
+                case "SmashwordsId" -> builder.smashwordsId(value);
                 case "GoogleId" -> builder.googleId(value);
                 case "GoodreadsId" -> builder.goodreadsId(value);
                 case "ASIN" -> builder.asin(value);

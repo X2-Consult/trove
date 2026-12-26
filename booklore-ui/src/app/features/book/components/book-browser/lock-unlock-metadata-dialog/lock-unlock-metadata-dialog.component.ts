@@ -40,7 +40,9 @@ export class LockUnlockMetadataDialogComponent implements OnInit {
     'amazonRatingLocked', 'amazonReviewCountLocked', 'goodreadsRatingLocked', 'goodreadsReviewCountLocked',
     'hardcoverRatingLocked', 'hardcoverReviewCountLocked', 'goodreadsIdLocked', 'hardcoverIdLocked', 'hardcoverBookIdLocked', 'googleIdLocked', 'comicvineIdLocked',
     'ranobedbIdLocked', 'ranobedbRatingLocked',
-    'applebooksIdLocked', 'applebooksRatingLocked', 'applebooksReviewCountLocked'
+    'applebooksIdLocked', 'applebooksRatingLocked', 'applebooksReviewCountLocked',
+    'smashwordsIdLocked', 'smashwordsRatingLocked', 'smashwordsReviewCountLocked',
+    'boxSetLocked'
   ];
 
   fieldLabels: Record<string, string> = {
@@ -76,9 +78,13 @@ export class LockUnlockMetadataDialogComponent implements OnInit {
     comicvineIdLocked: 'Comicvine ID',
     ranobedbIdLocked: 'Ranobedb ID',
     applebooksIdLocked: 'Apple Books ID',
+    smashwordsIdLocked: 'Smashwords ID',
     ranobedbRatingLocked: 'Ranobedb ★',
     applebooksRatingLocked: 'Apple Books ★',
+    smashwordsRatingLocked: 'Smashwords ★',
     applebooksReviewCountLocked: 'Apple Books #',
+    smashwordsReviewCountLocked: 'Smashwords #',
+    boxSetLocked: 'Box Set',
   };
 
   isSaving = false;

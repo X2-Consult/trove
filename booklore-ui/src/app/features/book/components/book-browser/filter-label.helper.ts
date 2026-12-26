@@ -20,6 +20,7 @@ export class FilterLabelHelper {
     hardcoverRating: 'Hardcover Rating',
     ranobedbRating: 'Ranobedb Rating',
     applebooksRating: 'Apple Books Rating',
+    smashwordsRating: 'Smashwords Rating',
     mood: 'Mood',
     tag: 'Tag',
   };

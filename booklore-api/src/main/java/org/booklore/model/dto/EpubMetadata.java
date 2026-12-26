@@ -38,8 +38,10 @@ public class EpubMetadata {
     private String googleId;
     private String ranobedbId;
     private String applebooksId;
+    private String smashwordsId;
     private Double ranobedbRating;
     private Double applebooksRating;
+    private Double smashwordsRating;
     private List<String> authors;
     private Set<String> categories;
 }

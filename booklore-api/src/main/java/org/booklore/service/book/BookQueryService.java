@@ -115,12 +115,15 @@ public class BookQueryService {
             m.setLubimyczytacRatingLocked(null);
             m.setRanobedbIdLocked(null);
             m.setApplebooksIdLocked(null);
+            m.setSmashwordsIdLocked(null);
             m.setRanobedbRatingLocked(null);
             m.setApplebooksRatingLocked(null);
+            m.setSmashwordsRatingLocked(null);
             m.setAudibleIdLocked(null);
             m.setAudibleRatingLocked(null);
             m.setAudibleReviewCountLocked(null);
             m.setApplebooksReviewCountLocked(null);
+            m.setSmashwordsReviewCountLocked(null);
             m.setExternalUrlLocked(null);
             m.setCoverLocked(null);
             m.setAudiobookCoverLocked(null);
@@ -145,6 +148,7 @@ public class BookQueryService {
             m.setLubimyczytacId(null);
             m.setRanobedbId(null);
             m.setApplebooksId(null);
+            m.setSmashwordsId(null);
             m.setAudibleId(null);
             m.setDoubanId(null);
 
@@ -166,6 +170,7 @@ public class BookQueryService {
             m.setAudibleRating(null);
             m.setAudibleReviewCount(null);
             m.setApplebooksReviewCount(null);
+            m.setSmashwordsReviewCount(null);
             m.setLubimyczytacRating(null);
 
             // Strip empty metadata collections
@@ -242,6 +247,7 @@ public class BookQueryService {
                 m.getRanobedbIdLocked(), m.getRanobedbRatingLocked(),
                 m.getAudibleIdLocked(), m.getAudibleRatingLocked(), m.getAudibleReviewCountLocked(),
                 m.getApplebooksIdLocked(), m.getApplebooksRatingLocked(), m.getApplebooksReviewCountLocked(),
+                m.getSmashwordsIdLocked(), m.getSmashwordsRatingLocked(), m.getSmashwordsReviewCountLocked(),
                 m.getExternalUrlLocked(), m.getCoverLocked(), m.getAudiobookCoverLocked(),
                 m.getAuthorsLocked(), m.getCategoriesLocked(), m.getMoodsLocked(),
                 m.getTagsLocked(), m.getReviewsLocked(), m.getNarratorLocked(),

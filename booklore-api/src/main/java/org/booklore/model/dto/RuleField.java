@@ -49,6 +49,8 @@ public enum RuleField {
     RANOBEDB_RATING,
     @JsonProperty("applebooksRating")
     APPLEBOOKS_RATING,
+    @JsonProperty("smashwordsRating")
+    SMASHWORDS_RATING,
     @JsonProperty("personalRating")
     PERSONAL_RATING,
     @JsonProperty("fileType")
@@ -87,8 +89,12 @@ public enum RuleField {
     AUDIBLE_REVIEW_COUNT,
     @JsonProperty("applebooksReviewCount")
     APPLEBOOKS_REVIEW_COUNT,
+    @JsonProperty("smashwordsReviewCount")
+    SMASHWORDS_REVIEW_COUNT,
     @JsonProperty("abridged")
     ABRIDGED,
+    @JsonProperty("boxSet")
+    BOX_SET,
     @JsonProperty("audiobookDuration")
     AUDIOBOOK_DURATION,
     @JsonProperty("audiobookCodec")

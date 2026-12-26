@@ -33,12 +33,15 @@ public class MetadataClearFlags {
     private boolean lubimyczytacRating;
     private boolean ranobedbId;
     private boolean applebooksId;
+    private boolean smashwordsId;
     private boolean ranobedbRating;
     private boolean applebooksRating;
+    private boolean smashwordsRating;
     private boolean audibleId;
     private boolean audibleRating;
     private boolean audibleReviewCount;
     private boolean applebooksReviewCount;
+    private boolean smashwordsReviewCount;
     private boolean authors;
     private boolean categories;
     private boolean moods;

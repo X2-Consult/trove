@@ -175,9 +175,12 @@ public class SettingPersistenceHelper {
                 .lubimyczytacRating(nullProvider)
                 .ranobedbId(nullProvider)
                 .applebooksId(nullProvider)
+                .smashwordsId(nullProvider)
                 .ranobedbRating(nullProvider)
                 .applebooksRating(nullProvider)
+                .smashwordsRating(nullProvider)
                 .applebooksReviewCount(nullProvider)
+                .smashwordsReviewCount(nullProvider)
                 .moods(nullProvider)
                 .tags(nullProvider)
                 .build();
@@ -213,9 +216,12 @@ public class SettingPersistenceHelper {
                 .lubimyczytacRating(true)
                 .ranobedbId(false)
                 .applebooksId(false)
+                .smashwordsId(false)
                 .ranobedbRating(false)
                 .applebooksRating(false)
+                .smashwordsRating(false)
                 .applebooksReviewCount(false)
+                .smashwordsReviewCount(false)
                 .moods(true)
                 .tags(true)
                 .build();
@@ -257,7 +263,9 @@ public class SettingPersistenceHelper {
                 .doubanReviewCount(2)
                 .ranobedbRating(2)
                 .applebooksRating(2)
+                .smashwordsRating(0)
                 .applebooksReviewCount(1)
+                .smashwordsReviewCount(0)
                 .coverImage(5)
                 .build();
     }
@@ -353,9 +361,12 @@ public class SettingPersistenceHelper {
         fields.setLubimyczytacRating(true);
         fields.setRanobedbId(true);
         fields.setApplebooksId(true);
+        fields.setSmashwordsId(true);
         fields.setRanobedbRating(true);
         fields.setApplebooksRating(true);
+        fields.setSmashwordsRating(true);
         fields.setApplebooksReviewCount(true);
+        fields.setSmashwordsReviewCount(true);
         return fields;
     }
 }

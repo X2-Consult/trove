@@ -62,11 +62,15 @@ public class MetadataMatchWeights {
     @Builder.Default @JsonSetter(nulls = Nulls.SKIP)
     private int applebooksRating = 2;
     @Builder.Default @JsonSetter(nulls = Nulls.SKIP)
+    private int smashwordsRating = 0;
+    @Builder.Default @JsonSetter(nulls = Nulls.SKIP)
     private int audibleRating = 2;
     @Builder.Default @JsonSetter(nulls = Nulls.SKIP)
     private int audibleReviewCount = 1;
     @Builder.Default @JsonSetter(nulls = Nulls.SKIP)
     private int applebooksReviewCount = 1;
+    @Builder.Default @JsonSetter(nulls = Nulls.SKIP)
+    private int smashwordsReviewCount = 0;
     @Builder.Default @JsonSetter(nulls = Nulls.SKIP)
     private int coverImage = 5;
 
@@ -77,6 +81,7 @@ public class MetadataMatchWeights {
                 goodreadsRating + goodreadsReviewCount + hardcoverRating +
                 hardcoverReviewCount + doubanRating + doubanReviewCount +
                 ranobedbRating + audibleRating + audibleReviewCount +
-                applebooksRating + applebooksReviewCount + coverImage;
+                applebooksRating + applebooksReviewCount +
+                smashwordsRating + smashwordsReviewCount + coverImage;
     }
 }

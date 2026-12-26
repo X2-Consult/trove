@@ -146,9 +146,11 @@ public class BookFileDetachmentService {
         copy.setLubimyczytacRating(source.getLubimyczytacRating());
         copy.setRanobedbRating(source.getRanobedbRating());
         copy.setApplebooksRating(source.getApplebooksRating());
+        copy.setSmashwordsRating(source.getSmashwordsRating());
         copy.setAudibleRating(source.getAudibleRating());
         copy.setAudibleReviewCount(source.getAudibleReviewCount());
         copy.setApplebooksReviewCount(source.getApplebooksReviewCount());
+        copy.setSmashwordsReviewCount(source.getSmashwordsReviewCount());
         copy.setAsin(source.getAsin());
         copy.setGoodreadsId(source.getGoodreadsId());
         copy.setHardcoverId(source.getHardcoverId());
@@ -158,6 +160,7 @@ public class BookFileDetachmentService {
         copy.setLubimyczytacId(source.getLubimyczytacId());
         copy.setRanobedbId(source.getRanobedbId());
         copy.setApplebooksId(source.getApplebooksId());
+        copy.setSmashwordsId(source.getSmashwordsId());
         copy.setAudibleId(source.getAudibleId());
         copy.setNarrator(source.getNarrator());
         copy.setAbridged(source.getAbridged());

@@ -310,4 +310,68 @@ class SmashwordsParserTest {
     private static FetchMetadataRequest request(String title, String author, String isbn) {
         return FetchMetadataRequest.builder().title(title).author(author).isbn(isbn).build();
     }
+
+    @Test
+    void savesTheSmashwordsIdRatingAndNumberOfRatings() {
+        BookMetadata rated = SmashwordsParser.toMetadata(new SmashwordsBook("1138782", "Rated", null, null, null, null, null, null,
+                null, null, null, null, null, true, 4.0, 1, true));
+        assertThat(rated.getSmashwordsId()).isEqualTo("1138782");
+        assertThat(rated.getSmashwordsRating()).isEqualTo(4.0);
+        assertThat(rated.getSmashwordsReviewCount()).isEqualTo(1);
+
+        BookMetadata unrated = SmashwordsParser.toMetadata(LEIA_2);
+        assertThat(unrated.getSmashwordsId()).isEqualTo("1746944");
+        assertThat(unrated.getSmashwordsRating()).isNull();
+        assertThat(unrated.getSmashwordsReviewCount()).isNull();
+
+        BookMetadata nonsense = SmashwordsParser.toMetadata(new SmashwordsBook("1", "Odd", null, null, null, null, null, null,
+                null, null, null, null, null, true, 9.0, 3, null));
+        assertThat(nonsense.getSmashwordsRating()).isNull();
+        assertThat(nonsense.getSmashwordsReviewCount()).isNull();
+    }
+
+    @Test
+    void smashwordsOwnBoxSetMarkCountsWhenTheTitleDoesNotSaySo() {
+        SmashwordsBook remy = new SmashwordsBook("1728987", "Remy and the Sex Monsters", List.of(contributor("Riley Rose", "A01", 0)),
+                null, null, null, null, null, null, null, null, null, null, true, null, null, true);
+        assertThat(SmashwordsParser.toMetadata(remy).getBoxSet()).isTrue();
+        assertThat(SmashwordsParser.toMetadata(LEIA_BOX).getBoxSet()).isTrue();
+        assertThat(SmashwordsParser.toMetadata(LEIA_2).getBoxSet()).isNull();
+
+        when(catalog.search(anyString(), any(), anyInt())).thenReturn(List.of(remy));
+        Book single = Book.builder().id(2L).metadata(BookMetadata.builder().build()).build();
+        Book boxSet = Book.builder().id(3L).metadata(BookMetadata.builder().boxSet(true).build()).build();
+        // A book called a little differently is one of its books, unless it's marked as a box set too.
+        assertThat(parser.fetchTopMetadata(single, request("Remy and the Monsters", "Riley Rose", null))).isNull();
+        assertThat(parser.fetchTopMetadata(boxSet, request("Remy and the Monsters", "Riley Rose", null))).isNotNull();
+        // The same title is the same book either way.
+        assertThat(parser.fetchTopMetadata(single, request("Remy and the Sex Monsters", "Riley Rose", null))).isNotNull();
+    }
+
+    @Test
+    void aSavedSmashwordsIdFindsTheBookWithoutSearching() {
+        when(catalog.findById("1972227")).thenReturn(LEIA_BOX);
+        Book book = seriesBook(null);
+        book.getMetadata().setSmashwordsId("1972227");
+        book.getMetadata().setBoxSet(true);
+
+        BookMetadata found = parser.fetchTopMetadata(book, request("Princess Leia Orgasma: Galactic Slut", "Riley Rose", null));
+
+        assertThat(found.getExternalUrl()).endsWith("/1972227");
+        verify(catalog, never()).search(any(), any(), anyInt());
+        assertThat(parser.fetchMetadata(book, request("Princess Leia Orgasma: Galactic Slut", "Riley Rose", null)).getFirst()
+                .getSmashwordsId()).isEqualTo("1972227");
+    }
+
+    @Test
+    void aSavedIdOfAnotherBookIsIgnored() {
+        when(catalog.findById("1895122")).thenReturn(LEIA_3);
+        when(catalog.search(anyString(), any(), anyInt())).thenReturn(List.of(LEIA_3, LEIA_2));
+        Book book = seriesBook(2f);
+        book.getMetadata().setSmashwordsId("1895122");
+
+        BookMetadata found = parser.fetchTopMetadata(book, request("Princess Leia Orgasma: Sexy Concubine", "Riley Rose", null));
+
+        assertThat(found.getSmashwordsId()).isEqualTo("1746944");
+    }
 }

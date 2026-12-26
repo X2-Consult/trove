@@ -83,6 +83,7 @@ export class BookTableComponent implements OnInit, OnDestroy, OnChanges {
     {field: 'hardcoverReviewCount', header: this.t.translate('book.columnPref.columns.hardcoverReviewCount')},
     {field: 'ranobedbRating', header: this.t.translate('book.columnPref.columns.ranobedbRating')},
     {field: 'applebooksRating', header: this.t.translate('book.columnPref.columns.applebooksRating')},
+    {field: 'smashwordsRating', header: this.t.translate('book.columnPref.columns.smashwordsRating')},
   ];
 
   scrollHeight = 'calc(100dvh - 160px)';

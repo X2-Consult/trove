@@ -45,12 +45,15 @@ export const ALL_METADATA_FIELDS: MetadataFieldConfig[] = [
   { label: 'LB ★', controlName: 'lubimyczytacRating', lockedKey: 'lubimyczytacRatingLocked', fetchedKey: 'lubimyczytacRating', type: 'number', providerKey: 'lubimyczytacRating' },
   { label: 'Ranobedb ID', controlName: 'ranobedbId', lockedKey: 'ranobedbIdLocked', fetchedKey: 'ranobedbId', type: 'string', providerKey: 'ranobedbId' },
   { label: 'Apple Books ID', controlName: 'applebooksId', lockedKey: 'applebooksIdLocked', fetchedKey: 'applebooksId', type: 'string', providerKey: 'applebooksId' },
+  { label: 'Smashwords ID', controlName: 'smashwordsId', lockedKey: 'smashwordsIdLocked', fetchedKey: 'smashwordsId', type: 'string', providerKey: 'smashwordsId' },
   { label: 'Ranobedb ★', controlName: 'ranobedbRating', lockedKey: 'ranobedbRatingLocked', fetchedKey: 'ranobedbRating', type: 'number', providerKey: 'ranobedbRating' },
   { label: 'Apple Books ★', controlName: 'applebooksRating', lockedKey: 'applebooksRatingLocked', fetchedKey: 'applebooksRating', type: 'number', providerKey: 'applebooksRating' },
+  { label: 'Smashwords ★', controlName: 'smashwordsRating', lockedKey: 'smashwordsRatingLocked', fetchedKey: 'smashwordsRating', type: 'number', providerKey: 'smashwordsRating' },
   { label: 'Audible ID', controlName: 'audibleId', lockedKey: 'audibleIdLocked', fetchedKey: 'audibleId', type: 'string', providerKey: 'audibleId' },
   { label: 'Audible ★', controlName: 'audibleRating', lockedKey: 'audibleRatingLocked', fetchedKey: 'audibleRating', type: 'number', providerKey: 'audibleRating' },
   { label: 'Audible #', controlName: 'audibleReviewCount', lockedKey: 'audibleReviewCountLocked', fetchedKey: 'audibleReviewCount', type: 'number', providerKey: 'audibleReviewCount' },
-  { label: 'Apple Books #', controlName: 'applebooksReviewCount', lockedKey: 'applebooksReviewCountLocked', fetchedKey: 'applebooksReviewCount', type: 'number', providerKey: 'applebooksReviewCount' }
+  { label: 'Apple Books #', controlName: 'applebooksReviewCount', lockedKey: 'applebooksReviewCountLocked', fetchedKey: 'applebooksReviewCount', type: 'number', providerKey: 'applebooksReviewCount' },
+  { label: 'Smashwords #', controlName: 'smashwordsReviewCount', lockedKey: 'smashwordsReviewCountLocked', fetchedKey: 'smashwordsReviewCount', type: 'number', providerKey: 'smashwordsReviewCount' }
 ];
 
 // Audiobook content metadata fields (narrator/abridged) - now stored at top level of BookMetadata

@@ -38,7 +38,8 @@ export class MetadataAdvancedFetchOptionsComponent implements OnChanges {
     'lubimyczytacId', 'lubimyczytacRating',
     'ranobedbId', 'ranobedbRating',
     'audibleId', 'audibleRating', 'audibleReviewCount',
-    'applebooksId', 'applebooksRating', 'applebooksReviewCount'
+    'applebooksId', 'applebooksRating', 'applebooksReviewCount',
+    'smashwordsId', 'smashwordsRating', 'smashwordsReviewCount'
   ];
 
   providerSpecificFields: (keyof FieldOptions)[] = [
@@ -51,6 +52,7 @@ export class MetadataAdvancedFetchOptionsComponent implements OnChanges {
     'ranobedbId', 'ranobedbRating',
     'audibleId', 'audibleRating', 'audibleReviewCount',
     'applebooksId', 'applebooksRating', 'applebooksReviewCount',
+    'smashwordsId', 'smashwordsRating', 'smashwordsReviewCount',
   ];
 
   nonProviderSpecificFields: (keyof FieldOptions)[] = [
@@ -115,6 +117,9 @@ export class MetadataAdvancedFetchOptionsComponent implements OnChanges {
 
     // Apple Books
     'applebooksId', 'applebooksRating', 'applebooksReviewCount',
+
+    // Smashwords
+    'smashwordsId', 'smashwordsRating', 'smashwordsReviewCount',
 
     // Generic provider-specific
     'moods', 'tags'
@@ -289,12 +294,15 @@ export class MetadataAdvancedFetchOptionsComponent implements OnChanges {
       'lubimyczytacRating': 'Lubimyczytac Rating',
       'ranobedbId': 'Ranobedb ID',
       'applebooksId': 'Apple Books ID',
+      'smashwordsId': 'Smashwords ID',
       'ranobedbRating': 'Ranobedb Rating',
       'applebooksRating': 'Apple Books Rating',
+      'smashwordsRating': 'Smashwords Rating',
       'audibleId': 'Audible ID',
       'audibleRating': 'Audible Rating',
       'audibleReviewCount': 'Audible Review Count',
       'applebooksReviewCount': 'Apple Books Review Count',
+      'smashwordsReviewCount': 'Smashwords Review Count',
       'moods': 'Moods (Hardcover)',
       'tags': 'Tags (Hardcover)'
     };

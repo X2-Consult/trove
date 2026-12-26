@@ -123,10 +123,12 @@
       "audibleRating": "Audible Rating",
       "audibleReviewCount": "Audible Rating #",
       "applebooksReviewCount": "Apple Books Rating #",
+      "smashwordsReviewCount": "Smashwords Rating #",
       "doubanRating": "Douban Rating",
       "doubanReviewCount": "Douban Rating #",
       "ranobedbRating": "Ranobedb Rating",
-      "applebooksRating": "Apple Books Rating"
+      "applebooksRating": "Apple Books Rating",
+      "smashwordsRating": "Smashwords Rating"
     }
   },
   "fieldSelector": {
@@ -141,7 +143,8 @@
       "comicvine": "Comicvine",
       "lubimyczytac": "Lubimyczytac",
       "ranobedb": "Ranobedb",
-      "applebooks": "Apple Books"
+      "applebooks": "Apple Books",
+      "smashwords": "Smashwords"
     },
     "fields": {
       "asin": "Amazon ASIN",
@@ -160,12 +163,15 @@
       "lubimyczytacRating": "Lubimyczytac Rating",
       "ranobedbId": "Ranobedb ID",
       "applebooksId": "Apple Books ID",
+      "smashwordsId": "Smashwords ID",
       "ranobedbRating": "Ranobedb Rating",
       "applebooksRating": "Apple Books Rating",
+      "smashwordsRating": "Smashwords Rating",
       "audibleId": "Audible ID",
       "audibleRating": "Audible Rating",
       "audibleReviewCount": "Audible Review Count",
-      "applebooksReviewCount": "Apple Books Review Count"
+      "applebooksReviewCount": "Apple Books Review Count",
+      "smashwordsReviewCount": "Smashwords Review Count"
     }
   }
 }

@@ -91,10 +91,9 @@ public class GoodReadsParser implements BookParser, DetailedMetadataProvider {
         }
 
         String wantedTitle = fetchMetadataRequest.getTitle();
-        boolean boxSet = BoxSets.isMarked(book);
         BookMetadata byIsbn = fetchByIsbn(fetchMetadataRequest.getIsbn());
         if (byIsbn != null) {
-            if (isWantedBook(wantedTitle, byIsbn, boxSet)) {
+            if (isWantedBook(wantedTitle, byIsbn, book)) {
                 return byIsbn;
             }
             // The stored ISBN may belong to another book (copied from a bundle or sibling).
@@ -108,7 +107,7 @@ public class GoodReadsParser implements BookParser, DetailedMetadataProvider {
             List<BookMetadata> fetched = fetchMetadataFromTargets(List.of(target));
             if (fetched.isEmpty()) continue;
             BookMetadata candidate = fetched.getFirst();
-            if (isWantedBook(wantedTitle, candidate, boxSet)) {
+            if (isWantedBook(wantedTitle, candidate, book)) {
                 return candidate;
             }
             log.info("GoodReads: skipping {} \"{}\", not \"{}\"", target.id(),
@@ -117,8 +116,9 @@ public class GoodReadsParser implements BookParser, DetailedMetadataProvider {
         return null;
     }
 
-    private static boolean isWantedBook(String wantedTitle, BookMetadata candidate, boolean boxSet) {
-        return TitleMatcher.matches(wantedTitle, TitleMatcher.fullTitle(candidate.getTitle(), candidate.getSubtitle()), boxSet);
+    static boolean isWantedBook(String wantedTitle, BookMetadata candidate, Book book) {
+        return TitleMatcher.matchesBook(wantedTitle, TitleMatcher.fullTitle(candidate.getTitle(), candidate.getSubtitle()),
+                BoxSets.isMarked(book), candidate.getSeriesName(), book != null && book.getMetadata() != null ? book.getMetadata().getSeriesName() : null);
     }
 
     private String getExistingGoodreadsId(Book book) {

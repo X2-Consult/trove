@@ -94,4 +94,29 @@ class TitleMatcherTest {
         assertThat(TitleMatcher.matches("His Obsession: Box Set", "His Obsession: The Complete Series")).isTrue();
         assertThat(TitleMatcher.matches("Box Set", "Box Set")).isTrue();
     }
+
+    @Test
+    void aBookOfTheSameSeriesHasToMatchOnTheRestOfItsTitle() {
+        // the plain check takes a sibling whose title is mostly the series name...
+        assertThat(TitleMatcher.matches("Princess Leia Orgasma: Galactic Slut", "Princess Leia Orgasma: Forest Slut")).isTrue();
+        // ...so Goodreads and Amazon check what's left without it, as Smashwords does
+        assertThat(TitleMatcher.matchesBook("Princess Leia Orgasma: Galactic Slut", "Princess Leia Orgasma: Forest Slut", false,
+                "Princess Leia Orgasma", null)).isFalse();
+        assertThat(TitleMatcher.matchesBook("Princess Leia Orgasma: Galactic Slut", "Princess Leia Orgasma: Forest Slut", false,
+                null, "Princess Leia Orgasma")).isFalse();
+        assertThat(TitleMatcher.matchesBook("Princess Leia Orgasma: Forest Slut", "Princess Leia Orgasma: Forest Slut", false,
+                "Princess Leia Orgasma")).isTrue();
+        assertThat(TitleMatcher.matchesBook("Forest Slut", "Princess Leia Orgasma: Forest Slut", false, "Princess Leia Orgasma")).isTrue();
+        assertThat(TitleMatcher.matchesBook("Princess Leia Orgasma", "Princess Leia Orgasma: A Sexy Star Wars Parody", false,
+                "Princess Leia Orgasma")).isTrue();
+        assertThat(TitleMatcher.matchesBook("Rock God: Part Three", "Rock God: Part Two", false, "Rock God")).isFalse();
+    }
+
+    @Test
+    void aCandidateItsSourceMarksAsABoxSetIsOne() {
+        assertThat(TitleMatcher.matches("Remy and the Monsters", "Remy and the Sex Monsters", false, false)).isTrue();
+        assertThat(TitleMatcher.matches("Remy and the Monsters", "Remy and the Sex Monsters", false, true)).isFalse();
+        assertThat(TitleMatcher.matches("Remy and the Monsters", "Remy and the Sex Monsters", true, true)).isTrue();
+        assertThat(TitleMatcher.matches("Remy and the Sex Monsters", "Remy and the Sex Monsters", false, true)).isTrue();
+    }
 }

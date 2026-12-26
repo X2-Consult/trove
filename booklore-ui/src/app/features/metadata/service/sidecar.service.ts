@@ -23,6 +23,7 @@ export interface SidecarIdentifiers {
   lubimyczytacId?: string;
   ranobedbId?: string;
   applebooksId?: string;
+  smashwordsId?: string;
   audibleId?: string;
 }
 

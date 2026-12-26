@@ -967,6 +967,48 @@
                   </div>
                 </div>
               }
+              @if (isFieldVisible('smashwordsId')) {
+                <div class="field-group metadata-id-field">
+                  <label for="smashwordsId">{{ t('smashwordsId') }} @if (isEmbeddable('smashwordsId', book)) { <i class="pi pi-file-export embeddable-indicator" [pTooltip]="t('writtenToFileTooltip')" tooltipPosition="top"></i> }</label>
+                  <div class="field-with-lock">
+                    <input pSize="small" pInputText id="smashwordsId" formControlName="smashwordsId"/>
+                    @if (!book.metadata!['smashwordsIdLocked']) {
+                      <p-button size="small" icon="pi pi-lock-open" [outlined]="true" (onClick)="toggleLock('smashwordsId')" severity="success"></p-button>
+                    }
+                    @if (book.metadata!['smashwordsIdLocked']) {
+                      <p-button size="small" icon="pi pi-lock" [outlined]="true" (onClick)="toggleLock('smashwordsId')" severity="warn"></p-button>
+                    }
+                  </div>
+                </div>
+              }
+              @if (isFieldVisible('smashwordsRating')) {
+                <div class="field-group metadata-id-field">
+                  <label for="smashwordsRating">{{ t('smashwordsRating') }} @if (isEmbeddable('smashwordsRating', book)) { <i class="pi pi-file-export embeddable-indicator" [pTooltip]="t('writtenToFileTooltip')" tooltipPosition="top"></i> }</label>
+                  <div class="field-with-lock">
+                    <input pSize="small" pInputText id="smashwordsRating" formControlName="smashwordsRating"/>
+                    @if (!book.metadata!['smashwordsRatingLocked']) {
+                      <p-button size="small" icon="pi pi-lock-open" [outlined]="true" (onClick)="toggleLock('smashwordsRating')" severity="success"></p-button>
+                    }
+                    @if (book.metadata!['smashwordsRatingLocked']) {
+                      <p-button size="small" icon="pi pi-lock" [outlined]="true" (onClick)="toggleLock('smashwordsRating')" severity="warn"></p-button>
+                    }
+                  </div>
+                </div>
+              }
+              @if (isFieldVisible('smashwordsReviewCount')) {
+                <div class="field-group metadata-id-field">
+                  <label for="smashwordsReviewCount">{{ t('smashwordsReviewCount') }} @if (isEmbeddable('smashwordsReviewCount', book)) { <i class="pi pi-file-export embeddable-indicator" [pTooltip]="t('writtenToFileTooltip')" tooltipPosition="top"></i> }</label>
+                  <div class="field-with-lock">
+                    <input pSize="small" pInputText id="smashwordsReviewCount" formControlName="smashwordsReviewCount"/>
+                    @if (!book.metadata!['smashwordsReviewCountLocked']) {
+                      <p-button size="small" icon="pi pi-lock-open" [outlined]="true" (onClick)="toggleLock('smashwordsReviewCount')" severity="success"></p-button>
+                    }
+                    @if (book.metadata!['smashwordsReviewCountLocked']) {
+                      <p-button size="small" icon="pi pi-lock" [outlined]="true" (onClick)="toggleLock('smashwordsReviewCount')" severity="warn"></p-button>
+                    }
+                  </div>
+                </div>
+              }
             </div>
           </div>
         }

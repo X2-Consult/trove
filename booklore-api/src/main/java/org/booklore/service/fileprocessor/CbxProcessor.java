@@ -286,6 +286,7 @@ public class CbxProcessor extends AbstractFileProcessor implements BookFileProce
             metadata.setLubimyczytacId(truncate(extracted.getLubimyczytacId(), 100));
             metadata.setRanobedbId(truncate(extracted.getRanobedbId(), 100));
             metadata.setApplebooksId(truncate(extracted.getApplebooksId(), 100));
+            metadata.setSmashwordsId(truncate(extracted.getSmashwordsId(), 100));
             
             // Ratings
             metadata.setAmazonRating(extracted.getAmazonRating());
@@ -297,6 +298,7 @@ public class CbxProcessor extends AbstractFileProcessor implements BookFileProce
             metadata.setLubimyczytacRating(extracted.getLubimyczytacRating());
             metadata.setRanobedbRating(extracted.getRanobedbRating());
             metadata.setApplebooksRating(extracted.getApplebooksRating());
+            metadata.setSmashwordsRating(extracted.getSmashwordsRating());
 
             // Authors
             if (extracted.getAuthors() != null) {

@@ -337,7 +337,8 @@
       "hardcoverRating": "Hardcover",
       "hardcoverReviewCount": "HC #",
       "ranobedbRating": "Ranobedb",
-      "applebooksRating": "Apple Books"
+      "applebooksRating": "Apple Books",
+      "smashwordsRating": "Smashwords"
     },
     "toast": {
       "savedSummary": "Preferences Saved",
@@ -737,6 +738,7 @@
       "hardcoverReviewCount": "Hardcover #",
       "ranobedbRating": "Ranobedb Rating",
       "applebooksRating": "Apple Books Rating",
+      "smashwordsRating": "Smashwords Rating",
       "narrator": "Narrator",
       "pageCount": "Pages",
       "random": "Random"
