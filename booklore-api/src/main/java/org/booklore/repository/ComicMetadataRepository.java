@@ -9,6 +9,10 @@ import java.util.List;
 
 public interface ComicMetadataRepository extends JpaRepository<ComicMetadataEntity, Long> {
 
+    /** Ids of the books that have comic metadata. Reads only the comic metadata table. */
+    @Query("SELECT c.bookId FROM ComicMetadataEntity c")
+    List<Long> findAllBookIds();
+
     @Query("SELECT c FROM ComicMetadataEntity c WHERE c.bookId IN :bookIds")
     List<ComicMetadataEntity> findAllByBookIds(@Param("bookIds") List<Long> bookIds);
 

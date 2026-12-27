@@ -28,11 +28,14 @@ public interface BookMapperV2 {
     @Mapping(target = "metadata", qualifiedByName = "mapMetadata")
     Book toDTO(BookEntity bookEntity);
 
+    // Comic metadata is left out: reading it here loads it one book at a time, which for a whole
+    // library meant one query per book. BookQueryService adds it from one batched lookup instead.
     @Named("mapMetadata")
     @Mapping(target = "authors", source = "authors", qualifiedByName = "mapAuthors")
     @Mapping(target = "categories", source = "categories", qualifiedByName = "mapCategories")
     @Mapping(target = "moods", source = "moods", qualifiedByName = "mapMoods")
     @Mapping(target = "tags", source = "tags", qualifiedByName = "mapTags")
+    @Mapping(target = "comicMetadata", ignore = true)
     BookMetadata mapMetadata(BookMetadataEntity metadataEntity);
 
     @AfterMapping

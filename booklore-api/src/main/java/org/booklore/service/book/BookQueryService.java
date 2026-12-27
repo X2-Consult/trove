@@ -1,16 +1,22 @@
 package org.booklore.service.book;
 
+import org.booklore.mapper.ComicMetadataMapper;
 import org.booklore.mapper.v2.BookMapperV2;
 import org.booklore.model.dto.Book;
 import org.booklore.model.dto.BookMetadata;
 import org.booklore.model.dto.ComicMetadata;
 import org.booklore.model.entity.BookEntity;
+import org.booklore.model.entity.ComicMetadataEntity;
 import org.booklore.repository.BookRepository;
+import org.booklore.repository.ComicMetadataRepository;
 import org.booklore.service.restriction.ContentRestrictionService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -21,6 +27,11 @@ public class BookQueryService {
     private final BookRepository bookRepository;
     private final BookMapperV2 bookMapperV2;
     private final ContentRestrictionService contentRestrictionService;
+    private final ComicMetadataRepository comicMetadataRepository;
+    private final ComicMetadataMapper comicMetadataMapper;
+
+    // Book ids per comic metadata lookup, so the query stays a modest IN list for any library size.
+    static final int COMIC_LOOKUP_BATCH = 1000;
 
     public List<Book> getAllBooks(boolean includeDescription) {
         List<BookEntity> books = bookRepository.findAllWithMetadata();
@@ -50,13 +61,39 @@ public class BookQueryService {
     }
 
     private List<Book> mapBooksToDto(List<BookEntity> books, boolean includeDescription, Long userId, boolean stripForListView) {
+        Map<Long, ComicMetadata> comics = findComicMetadata(books);
         return books.stream()
-                .map(book -> mapBookToDto(book, includeDescription, userId, stripForListView))
+                .map(book -> mapBookToDto(book, comics.get(book.getId()), includeDescription, userId, stripForListView))
                 .collect(Collectors.toList());
     }
 
-    private Book mapBookToDto(BookEntity bookEntity, boolean includeDescription, Long userId, boolean stripForListView) {
+    /**
+     * The comic metadata of whichever of these books have any. Most libraries have little or none, so
+     * this first asks the comic metadata table which books have it, then loads just those of these
+     * books, in batches. A library without comics costs one query that returns nothing; reading the
+     * metadata through each book instead ran one query per book.
+     */
+    Map<Long, ComicMetadata> findComicMetadata(List<BookEntity> books) {
+        if (books.isEmpty()) {
+            return Map.of();
+        }
+        Set<Long> withComicData = new HashSet<>(comicMetadataRepository.findAllBookIds());
+        List<Long> ids = books.stream().map(BookEntity::getId).filter(withComicData::contains).toList();
+        Map<Long, ComicMetadata> comics = new HashMap<>();
+        for (int from = 0; from < ids.size(); from += COMIC_LOOKUP_BATCH) {
+            List<Long> batch = ids.subList(from, Math.min(ids.size(), from + COMIC_LOOKUP_BATCH));
+            for (ComicMetadataEntity comic : comicMetadataRepository.findAllByBookIds(batch)) {
+                comics.put(comic.getBookId(), comicMetadataMapper.toComicMetadata(comic));
+            }
+        }
+        return comics;
+    }
+
+    private Book mapBookToDto(BookEntity bookEntity, ComicMetadata comic, boolean includeDescription, Long userId, boolean stripForListView) {
         Book dto = bookMapperV2.toDTO(bookEntity);
+        if (dto.getMetadata() != null) {
+            dto.getMetadata().setComicMetadata(comic);
+        }
 
         if (!includeDescription && dto.getMetadata() != null) {
             dto.getMetadata().setDescription(null);
