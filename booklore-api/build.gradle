@@ -124,7 +124,8 @@ dependencies {
     implementation platform("tools.jackson:jackson-bom:${property('jackson-bom.version')}")
     implementation 'tools.jackson.core:jackson-core'
     implementation 'tools.jackson.core:jackson-databind'
-    implementation 'tools.jackson.module:jackson-module-blackbird'
+    // No jackson-module-blackbird: module discovery added it to every mapper, and its generated
+    // getters failed on boolean fields in some setups, which broke Kobo sync (GitHub issue #3).
 
     // --- Jackson 2 (Compatibility) ---
     // jackson-annotations version is managed by Jackson 3 BOM (requires 2.20+)
