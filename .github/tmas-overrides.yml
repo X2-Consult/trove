@@ -33,3 +33,15 @@ secrets:
     - patterns:
         - /opt/java/openjdk/conf/security/java\.security$
       reason: The JDK's stock security configuration in the base image, not a secret
+
+# Version-pinned, so upgrading the package brings the finding back for another look.
+vulnerabilities:
+  - rule:
+      vulnerability: GHSA-j78m-9g88-c867
+      package:
+        name: jjwt-impl
+        version: 0.13.0
+    reason: >-
+      Mitigated, no fixed release yet. The unbounded inflation happens only after a JWE is decrypted,
+      and Trove's one JJWT parser (JwtUtils.extractClaims) has no decryption key, so it refuses every
+      JWE first. JwtUtilsCompressionTest checks that compressed tokens are refused without inflating.
