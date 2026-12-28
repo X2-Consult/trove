@@ -1,10 +1,15 @@
 package org.booklore.controller;
 
+import org.booklore.browse.BrowsePage;
+import org.booklore.browse.BrowsePager;
 import org.booklore.config.security.annotation.CheckBookAccess;
 import org.booklore.exception.ApiError;
 import org.booklore.model.dto.Book;
 import org.booklore.model.dto.BookRecommendation;
 import org.booklore.model.dto.BookViewerSettings;
+import org.booklore.model.dto.browse.BookCounts;
+import org.booklore.model.dto.browse.FacetGroupsResponse;
+import org.booklore.model.entity.BookEntity;
 import org.booklore.model.dto.request.AttachBookFileRequest;
 import org.booklore.model.dto.request.CreatePhysicalBookRequest;
 import org.booklore.model.dto.request.DuplicateDetectionRequest;
@@ -19,6 +24,9 @@ import org.booklore.model.dto.response.DuplicateGroup;
 import org.booklore.model.dto.response.PersonalRatingUpdateResponse;
 import org.booklore.model.enums.ResetProgressType;
 import org.booklore.service.book.BookFileAttachmentService;
+import org.booklore.service.browse.BookCountsService;
+import org.booklore.service.browse.BookSeriesCollapsePageFetcher;
+import org.booklore.service.browse.BrowseService;
 import org.booklore.service.book.BookService;
 import org.booklore.service.book.BookUpdateService;
 import org.booklore.service.book.DuplicateDetectionService;
@@ -38,10 +46,14 @@ import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.Size;
 import lombok.AllArgsConstructor;
+import org.springframework.beans.propertyeditors.CustomCollectionEditor;
 import org.springframework.core.io.Resource;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.web.PageableDefault;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.validation.annotation.Validated;
+import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -62,6 +74,16 @@ public class BookController {
     private final ReadingProgressService readingProgressService;
     private final PhysicalBookService physicalBookService;
     private final DuplicateDetectionService duplicateDetectionService;
+    private final BrowseService<BookEntity, Book> bookBrowse;
+    private final BookSeriesCollapsePageFetcher bookSeriesCollapsePageFetcher;
+    private final BookCountsService bookCountsService;
+
+    @InitBinder
+    public void initBinder(WebDataBinder binder) {
+        // Without this, a request with a single facet whose value contains a comma would be split at
+        // the comma.
+        binder.registerCustomEditor(List.class, "facet", new CustomCollectionEditor(List.class));
+    }
 
     @Operation(summary = "Get all books", description = "Retrieve a list of all books. Optionally include descriptions.")
     @ApiResponse(responseCode = "200", description = "List of books returned successfully")
@@ -70,6 +92,85 @@ public class BookController {
             @Parameter(description = "Include book descriptions in the response")
             @RequestParam(required = false, defaultValue = "false") boolean withDescription) {
         return ResponseEntity.ok(bookService.getBookDTOs(withDescription));
+    }
+
+    // Browse API, ported from Grimmory (grimmory-tools/grimmory): one page of books at a time, with the
+    // filtering, sorting and searching done on the server.
+
+    @Operation(summary = "Get books (paginated)", description = "Retrieve a page of books, filtered, sorted and searched on the server. Use the cursor from a response's links to move between pages with the same sort and filters.")
+    @ApiResponse(responseCode = "200", description = "Page of books returned successfully")
+    @GetMapping("/page")
+    public ResponseEntity<BrowsePage<Book>> getBooksPaged(
+            @Parameter(hidden = true) @PageableDefault(size = BrowsePager.DEFAULT_PAGE_SIZE) Pageable pageable,
+            @Parameter(description = "Comma-separated sort keys; prefix a key with '-' for descending (e.g. seriesName,-seriesNumber)")
+            @RequestParam(required = false) String sort,
+            @Parameter(description = "Facet selection in key:value form; repeatable, with '+' to require or '-' to exclude a value (e.g. genre:Mystery, -tag:Space)")
+            @RequestParam(required = false) List<String> facet,
+            @Parameter(hidden = true)
+            @RequestParam(name = "facet_logic", required = false) String facetLogic,
+            @Parameter(description = "Free-text search")
+            @RequestParam(required = false) String query,
+            @Parameter(description = "Opaque pagination cursor from a prior response's links")
+            @RequestParam(required = false) String cursor,
+            @Parameter(description = "Collapse books in the same series into one item per series")
+            @RequestParam(name = "collapse_series", defaultValue = "false") boolean collapseSeries) {
+        return ResponseEntity.ok(collapseSeries
+                ? bookBrowse.browse(sort, facet, facetLogic, query, cursor, pageable, bookSeriesCollapsePageFetcher, "collapse_series=true")
+                : bookBrowse.browse(sort, facet, facetLogic, query, cursor, pageable));
+    }
+
+    @Operation(summary = "Get book facets", description = "Every facet for the current user, without its values, scoped by the same facet and query parameters as the page endpoint, plus the sort options. Load a facet's values from /facets/{facetName}.")
+    @ApiResponse(responseCode = "200", description = "Facet groups returned successfully")
+    @GetMapping("/facets")
+    public ResponseEntity<FacetGroupsResponse> getBookFacets(
+            @Parameter(description = "Facet selection in key:value form; repeatable, with '+' to require or '-' to exclude a value")
+            @RequestParam(required = false) List<String> facet,
+            @Parameter(hidden = true)
+            @RequestParam(name = "facet_logic", required = false) String facetLogic,
+            @Parameter(description = "Free-text search applied to the counts")
+            @RequestParam(required = false) String query) {
+        return ResponseEntity.ok(bookBrowse.getFacets(facet, facetLogic, query));
+    }
+
+    @Operation(summary = "Get one book facet", description = "Values and counts for a single facet, scoped by the same facet and query parameters as the page endpoint. When counting a facet, its own unprefixed values are not applied; its '+' and '-' values are.")
+    @ApiResponse(responseCode = "200", description = "Facet values returned successfully")
+    @GetMapping("/facets/{facetName}")
+    public ResponseEntity<FacetGroupsResponse> getBookFacet(
+            @Parameter(description = "Facet name (for example author, genre, page_count, or goodreads_rating)")
+            @PathVariable String facetName,
+            @Parameter(hidden = true) Pageable pageable,
+            @Parameter(description = "Facet selection in key:value form; repeatable, with '+' to require or '-' to exclude a value")
+            @RequestParam(required = false) List<String> facet,
+            @Parameter(hidden = true)
+            @RequestParam(name = "facet_logic", required = false) String facetLogic,
+            @Parameter(description = "Free-text search applied to the counts")
+            @RequestParam(required = false) String query,
+            @Parameter(description = "Case-insensitive text the values must contain, for facets that can be searched")
+            @RequestParam(required = false) String search) {
+        return ResponseEntity.ok(bookBrowse.getFacet(facetName, facet, facetLogic, query, search, pageable));
+    }
+
+    @Operation(summary = "Get matching book ids", description = "Every book id matching the given sort, facet and query parameters, in sort order. For selecting every matching book across pages.")
+    @ApiResponse(responseCode = "200", description = "Matching book ids returned successfully")
+    @GetMapping("/ids")
+    public ResponseEntity<List<Long>> getBookIds(
+            @Parameter(description = "Comma-separated sort keys; prefix a key with '-' for descending")
+            @RequestParam(required = false) String sort,
+            @Parameter(description = "Facet selection in key:value form; repeatable, with '+' to require or '-' to exclude a value")
+            @RequestParam(required = false) List<String> facet,
+            @Parameter(hidden = true)
+            @RequestParam(name = "facet_logic", required = false) String facetLogic,
+            @Parameter(description = "Free-text search")
+            @RequestParam(required = false) String query) {
+        return ResponseEntity.ok(bookBrowse.findAllIds(sort, facet, facetLogic, query));
+    }
+
+    @Operation(summary = "Get the sidebar counts", description = "How many of your books there are in all, on none of your shelves, in each library, "
+            + "on each of your shelves and in each magic shelf you can see (keyed by id), and how many series they make up.")
+    @ApiResponse(responseCode = "200", description = "Counts returned successfully")
+    @GetMapping("/counts")
+    public ResponseEntity<BookCounts> getBookCounts() {
+        return ResponseEntity.ok(bookCountsService.counts());
     }
 
     @Operation(summary = "Get a book by ID", description = "Retrieve details of a specific book by its ID.")

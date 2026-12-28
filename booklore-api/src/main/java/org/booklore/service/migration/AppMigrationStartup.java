@@ -24,6 +24,7 @@ public class AppMigrationStartup {
     private final CollapseExactFileDuplicatesMigration collapseExactFileDuplicatesMigration;
     private final UnescapeDescriptionsMigration unescapeDescriptionsMigration;
     private final MarkBoxSetsFromTitlesMigration markBoxSetsFromTitlesMigration;
+    private final PopulateAuthorSortNamesMigration populateAuthorSortNamesMigration;
 
     @EventListener(ApplicationReadyEvent.class)
     public void runMigrationsOnce() {
@@ -40,5 +41,6 @@ public class AppMigrationStartup {
         appMigrationService.executeMigration(collapseExactFileDuplicatesMigration);
         appMigrationService.executeMigration(unescapeDescriptionsMigration);
         appMigrationService.executeMigration(markBoxSetsFromTitlesMigration);
+        appMigrationService.executeMigration(populateAuthorSortNamesMigration);
     }
 }

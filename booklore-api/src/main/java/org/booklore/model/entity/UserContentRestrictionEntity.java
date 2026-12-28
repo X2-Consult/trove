@@ -14,7 +14,7 @@ import java.time.LocalDateTime;
 @NoArgsConstructor
 @AllArgsConstructor
 @Table(name = "user_content_restriction",
-        uniqueConstraints = @UniqueConstraint(columnNames = {"user_id", "restriction_type", "value"}))
+        uniqueConstraints = @UniqueConstraint(columnNames = {"user_id", "restriction_type", "`value`"}))
 public class UserContentRestrictionEntity {
 
     @Id
@@ -33,7 +33,8 @@ public class UserContentRestrictionEntity {
     @Enumerated(EnumType.STRING)
     private ContentRestrictionMode mode;
 
-    @Column(name = "value", nullable = false)
+    // Quoted: VALUE is a reserved word in H2, where the tests run. On Postgres "value" is the same column.
+    @Column(name = "`value`", nullable = false)
     private String value;
 
     @Column(name = "created_at", nullable = false, updatable = false)

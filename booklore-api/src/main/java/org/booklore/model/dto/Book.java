@@ -36,5 +36,7 @@ public class Book {
     private LibraryPath libraryPath;
     private List<BookFile> alternativeFormats;
     private List<BookFile> supplementaryFiles;
+    // Set only on a collapsed series card from the browse API: the ids of the series' matching books.
+    private List<Long> seriesBookIds;
     private Boolean isPhysical;
 }

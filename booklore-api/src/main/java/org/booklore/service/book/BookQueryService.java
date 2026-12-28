@@ -11,12 +11,18 @@ import org.booklore.repository.BookRepository;
 import org.booklore.repository.ComicMetadataRepository;
 import org.booklore.service.restriction.ContentRestrictionService;
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -46,6 +52,29 @@ public class BookQueryService {
 
     public List<BookEntity> findAllWithMetadataByIds(Set<Long> bookIds) {
         return bookRepository.findAllWithMetadataByIds(bookIds);
+    }
+
+    /** Books by id, loaded the way the book list loads them, for the browse API. */
+    public List<BookEntity> findAllForListByIds(Collection<Long> bookIds) {
+        return bookIds.isEmpty() ? List.of() : bookRepository.findAllForListByIds(bookIds);
+    }
+
+    /**
+     * A page of books matching the specification, in its order. Two steps: the page's ids and the total
+     * first, which stays cheap with any filter or sort, then those books in full. Paging a query that
+     * also fetches collections would make Hibernate load every match and page in memory.
+     */
+    public Page<Book> findBooksPaged(Specification<BookEntity> spec, Pageable pageable, Long userId) {
+        Page<BookIdProjection> page = bookRepository.findBy(spec, query -> query.as(BookIdProjection.class).page(pageable));
+        List<Long> ids = page.getContent().stream().map(BookIdProjection::getId).toList();
+        Map<Long, BookEntity> booksById = findAllForListByIds(ids).stream()
+                .collect(Collectors.toMap(BookEntity::getId, book -> book));
+        List<BookEntity> ordered = ids.stream().map(booksById::get).filter(Objects::nonNull).toList();
+        return new PageImpl<>(mapBooksToDto(ordered, false, userId, true), pageable, page.getTotalElements());
+    }
+
+    interface BookIdProjection {
+        Long getId();
     }
 
     public List<Book> mapEntitiesToDto(List<BookEntity> entities, boolean includeDescription, Long userId) {
@@ -269,23 +298,24 @@ public class BookQueryService {
     }
 
     private boolean computeAllMetadataLocked(BookMetadata m) {
+        // The locks Trove stores (BookSortRegistry.METADATA_LOCK_FIELDS). The DTO's Douban and external
+        // URL locks have no column, so they're always empty; counting them made this always false.
         Boolean[] bookLocks = {
                 m.getTitleLocked(), m.getSubtitleLocked(), m.getPublisherLocked(),
                 m.getPublishedDateLocked(), m.getDescriptionLocked(), m.getSeriesNameLocked(),
                 m.getSeriesNumberLocked(), m.getSeriesTotalLocked(), m.getIsbn13Locked(),
                 m.getIsbn10Locked(), m.getAsinLocked(), m.getGoodreadsIdLocked(),
                 m.getComicvineIdLocked(), m.getHardcoverIdLocked(), m.getHardcoverBookIdLocked(),
-                m.getDoubanIdLocked(), m.getGoogleIdLocked(), m.getPageCountLocked(),
+                m.getGoogleIdLocked(), m.getPageCountLocked(),
                 m.getLanguageLocked(), m.getAmazonRatingLocked(), m.getAmazonReviewCountLocked(),
                 m.getGoodreadsRatingLocked(), m.getGoodreadsReviewCountLocked(),
                 m.getHardcoverRatingLocked(), m.getHardcoverReviewCountLocked(),
-                m.getDoubanRatingLocked(), m.getDoubanReviewCountLocked(),
                 m.getLubimyczytacIdLocked(), m.getLubimyczytacRatingLocked(),
                 m.getRanobedbIdLocked(), m.getRanobedbRatingLocked(),
                 m.getAudibleIdLocked(), m.getAudibleRatingLocked(), m.getAudibleReviewCountLocked(),
                 m.getApplebooksIdLocked(), m.getApplebooksRatingLocked(), m.getApplebooksReviewCountLocked(),
                 m.getSmashwordsIdLocked(), m.getSmashwordsRatingLocked(), m.getSmashwordsReviewCountLocked(),
-                m.getExternalUrlLocked(), m.getCoverLocked(), m.getAudiobookCoverLocked(),
+                m.getCoverLocked(), m.getAudiobookCoverLocked(),
                 m.getAuthorsLocked(), m.getCategoriesLocked(), m.getMoodsLocked(),
                 m.getTagsLocked(), m.getReviewsLocked(), m.getNarratorLocked(),
                 m.getAbridgedLocked(), m.getBoxSetLocked(), m.getAgeRatingLocked(), m.getContentRatingLocked()

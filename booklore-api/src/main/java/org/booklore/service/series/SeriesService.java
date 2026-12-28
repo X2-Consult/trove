@@ -31,6 +31,14 @@ public class SeriesService {
         return SeriesGrouping.group(members(visibleLibraries(user)).values());
     }
 
+    /** How many series these books make up, worked out as {@link #getSeries} does. */
+    @Transactional(readOnly = true)
+    public int countSeries(Set<Long> bookIds) {
+        Map<Long, SeriesGrouping.Member> members = members(null);
+        members.keySet().retainAll(bookIds);
+        return SeriesGrouping.group(members.values()).size();
+    }
+
     /** The series with this key among those {@code user} can see, or null. */
     @Transactional(readOnly = true)
     public SeriesGrouping.Group findByKey(BookLoreUser user, String key) {

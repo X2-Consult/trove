@@ -16,6 +16,8 @@ public class AppSettings {
     private MetadataRefreshOptions defaultMetadataRefreshOptions;
     private List<MetadataRefreshOptions> libraryMetadataRefreshOptions;
     private boolean autoBookSearch;
+    // Whether the web app pages the library from the server (true), or loads every book at once as before.
+    private boolean libraryPaging;
     private boolean similarBookRecommendation;
     private boolean opdsServerEnabled;
     private boolean komgaApiEnabled;

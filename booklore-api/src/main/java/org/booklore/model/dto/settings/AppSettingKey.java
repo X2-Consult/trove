@@ -19,6 +19,7 @@ public enum AppSettingKey {
     OPDS_SERVER_ENABLED                 ("opds_server_enabled",                  false, false, List.of(PermissionType.ADMIN)),
     KOMGA_API_ENABLED                     ("komga_api_enabled",                  false, false, List.of(PermissionType.ADMIN)),
     KOMGA_GROUP_UNKNOWN                 ("komga_group_unknown",                  false, false, List.of(PermissionType.ADMIN)),
+    LIBRARY_PAGING                      ("library_paging",                       false, false, List.of(PermissionType.ADMIN)),
 
     // ADMIN + MANAGE_METADATA_CONFIG
     QUICK_BOOK_MATCH                    ("quick_book_match",                     true,  false, List.of(PermissionType.ADMIN, PermissionType.MANAGE_METADATA_CONFIG)),

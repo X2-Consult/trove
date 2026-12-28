@@ -2,6 +2,7 @@ package org.booklore.repository;
 
 import org.booklore.model.entity.AuthorEntity;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
@@ -42,6 +43,14 @@ public interface AuthorRepository extends JpaRepository<AuthorEntity, Long> {
                    "WHERE m.book_id IN :bookIds ORDER BY a.name",
            nativeQuery = true)
     List<AuthorBookProjection> findAuthorNamesByBookIds(@Param("bookIds") Set<Long> bookIds);
+
+    @Query("SELECT a.id, a.name, a.sortName FROM AuthorEntity a")
+    List<Object[]> findAllIdsNamesAndSortNames();
+
+    // Bulk update, so it doesn't load the author or run its save callbacks.
+    @Modifying
+    @Query("UPDATE AuthorEntity a SET a.sortName = :sortName WHERE a.id = :id")
+    void updateSortName(@Param("id") Long id, @Param("sortName") String sortName);
 
     interface AuthorBookProjection {
         Long getBookId();

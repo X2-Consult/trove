@@ -26,7 +26,10 @@ import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import tools.jackson.databind.ObjectMapper;
 
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -87,6 +90,60 @@ public class MagicShelfBookService {
             log.error("Failed to parse or execute magic shelf rules", e);
             throw new RuntimeException("Failed to parse or execute magic shelf rules: " + e.getMessage(), e);
         }
+    }
+
+    /**
+     * The rules of every magic shelf the user sees in the web app (their own and public ones), as
+     * queries, for the browse API's shelf facet. Library access and content restrictions are applied by
+     * the browse scope, not here. A shelf whose rules can't be read is skipped and logged, so one broken
+     * shelf can't break the filter list.
+     */
+    public Map<Long, Specification<BookEntity>> visibleShelfRules(Long userId) {
+        Map<Long, Specification<BookEntity>> rules = new LinkedHashMap<>();
+        List<MagicShelfEntity> shelves = new ArrayList<>(magicShelfRepository.findAllByUserId(userId));
+        shelves.addAll(magicShelfRepository.findAllByIsPublicIsTrue());
+        for (MagicShelfEntity shelf : shelves) {
+            if (rules.containsKey(shelf.getId())) {
+                continue;
+            }
+            try {
+                rules.put(shelf.getId(), ruleSpecification(shelf, userId));
+            } catch (RuntimeException e) {
+                log.warn("Skipping magic shelf {}: its rules can't be read ({})", shelf.getId(), e.getMessage());
+            }
+        }
+        return rules;
+    }
+
+    /**
+     * One magic shelf's rules as a query, for the browse API. The web app's rule applies: the user's own
+     * shelves and public ones (and any shelf, for an admin). Unlike the OPDS paths above, it doesn't need
+     * the OPDS permission. Library access and content restrictions are applied by the browse scope.
+     */
+    public Specification<BookEntity> toSpecification(Long userId, Long magicShelfId) {
+        MagicShelfEntity shelf = magicShelfRepository.findById(magicShelfId)
+                .orElseThrow(() -> ApiError.MAGIC_SHELF_NOT_FOUND.createException(magicShelfId));
+        boolean visible = shelf.isPublic() || shelf.getUserId().equals(userId) || isAdmin(userId);
+        if (!visible) {
+            throw ApiError.FORBIDDEN.createException("You are not allowed to access this magic shelf");
+        }
+        return ruleSpecification(shelf, userId);
+    }
+
+    private boolean isAdmin(Long userId) {
+        return userId != null && userRepository.findById(userId)
+                .map(user -> user.getPermissions() != null && user.getPermissions().isPermissionAdmin())
+                .orElse(false);
+    }
+
+    private Specification<BookEntity> ruleSpecification(MagicShelfEntity shelf, Long userId) {
+        GroupRule groupRule;
+        try {
+            groupRule = objectMapper.readValue(shelf.getFilterJson(), GroupRule.class);
+        } catch (Exception e) {
+            throw new IllegalStateException("Magic shelf " + shelf.getId() + " rules can't be read: " + e.getMessage(), e);
+        }
+        return ruleEvaluatorService.toSpecification(groupRule, userId);
     }
 
     public String getMagicShelfName(Long magicShelfId) {
