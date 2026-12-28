@@ -1,6 +1,7 @@
 # Library paging plan
 
-**Status:** proposal for review, 28 December 2026. Nothing here is built yet.
+**Status:** approved 28 December 2026 (see [Decisions](#decisions)). Stage 1: the server side is built
+(paging, filters, sorts, search, sidebar counts, the admin switch and migration V20); the web app side is next.
 
 The web app loads every book in the library in one request, then filters, sorts, searches and counts in
 the browser. This plan moves that work to the server, so the web app only ever loads the page of books
@@ -131,7 +132,7 @@ and for screens not yet moved.
 | Endpoint | Returns |
 |---|---|
 | `GET /api/v1/books/page` | One page of books for a view, with filters, sort and search (parameters as in Grimmory) |
-| `GET /api/v1/books/page/ids` | Every matching book ID, in order, for "select all" |
+| `GET /api/v1/books/ids` | Every matching book ID, in order, for "select all" (Grimmory's path) |
 | `GET /api/v1/books/facets` and `/facets/{name}` | Filter values and counts for the sidebar |
 | `GET /api/v1/books/counts` | Sidebar counts: all books, unshelved, each library, shelf and magic shelf, and the number of series |
 
@@ -153,17 +154,18 @@ Details:
 - **Sorts:** Trove's 30 sort fields and multi-field sorting. Most map to a column. A few need a
   database expression or a decision:
   - author by surname
-  - "all metadata locked", which is worked out in Java today from about 40 lock flags
+  - "all metadata locked", which is worked out in Java today from 49 lock flags
   - file name, file path and book type
   - reading progress, which is per user
   - random, which uses a seed so pages don't repeat
 - **Search** stays accent-insensitive and needs at least 2 characters, as it does in the browser today.
-  - Extend `search_text` to include categories and ISBNs, which today's search box also matches.
-  - Search file names with a separate condition.
-  - Add a `pg_trgm` trigram index so `LIKE '%term%'` stays fast at large sizes; `pg_trgm` is a trusted
-    extension, so it doesn't need a superuser.
-  - Changing `search_text` means a Flyway migration and a one-off rebuild of the stored text. The
-    existing `PopulateSearchTextMigration` shows how.
+  - Title, subtitle, series and authors are matched through `search_text`, which already holds them
+    without accents. Genres, ISBNs, the ASIN and file names each get their own condition, so
+    `search_text` and its rebuild stay as they are.
+  - Each condition is a separate subquery that Postgres runs once, not once per book.
+  - A `pg_trgm` trigram index on `search_text` (migration V20) keeps `LIKE '%term%'` fast at large
+    sizes. `pg_trgm` is a trusted extension, so the database owner can create it; if it can't be
+    created, search still works without the index.
 - **Series collapse:** one card per series, as in Grimmory's `BookSeriesCollapsePageFetcher`.
 - **Per-user data on each page:**
   - reading progress (two queries per page, as now)
@@ -186,7 +188,7 @@ full list.
   the table view use `/books/page` and `/books/facets`.
 - Page size setting from 100 to 1,000. In "pages" mode, numbered pages. In "scroll" mode, the next
   page loads as you near the end.
-- "Select all" selects every book matching the current view and filters, using `/books/page/ids`.
+- "Select all" selects every book matching the current view and filters, using `/books/ids`.
   Bulk actions keep working on IDs; where they need full books, they use `/books/batch`.
 - Sidebar counts from `/books/counts`.
 - Dashboard rows from `/books/page` with a sort and a small size; magic shelf rows use the shelf's
@@ -238,17 +240,63 @@ The risk in this change is the server answering differently from the browser.
 - **Tests:** server tests for each filter, sort and search rule. Web tests for the pager, selection and
   live-update behaviour.
 
-## Questions to settle before building
+## Where the server differs from today's web app
 
-1. **Page sizes:** 100, 250, 500 and 1,000, replacing 24–192? Which default? I'd suggest 100.
-2. **Scroll mode:** keep the continuous scroll, loading page by page, as well as numbered pages?
-3. **Select all:** confirm it means "everything matching the current view and filters", not just the
-   visible page.
-4. **Grimmory compatibility:** keep Grimmory's parameter names and response shape? Porting their code
-   (see [Build approach](#build-approach)) gives us these by default, and keeping them makes their later
-   fixes easier to port.
-5. **Rollout:** should Stage 1 come with a setting to switch back to the full list, as a safety net for
-   the first prod release?
+Found while matching the port to the web app's code. Each is deliberate; most fix something that
+doesn't work today.
+
+**Sorts**
+
+- Books with no value sort last in both directions. Today they come first when sorting in descending
+  order, for example unrated books ahead of the best rated.
+- File name, file path and file size sorts work. Today they read fields the book list never sends, so
+  they leave the order unchanged.
+- The "Locked" sort works. Today it compares true/false values, which the sorter treats as equal.
+  Also, the "all metadata locked" flag counted four locks Trove doesn't store (three Douban, one
+  external URL), so it was never true; it now counts the 49 that exist.
+- Random order stays the same from page to page (a seed in the cursor). Today it reshuffles on every
+  sort.
+- Author sorts use the first author. Today two books with the same first author are ordered by the
+  second.
+- "Author (surname)" is stored as `author.sort_name`, set on every save, with the same rule as today:
+  the last word first.
+- Natural order ("Part 2" before "Part 10") uses an ICU collation that V20 creates. A Postgres built
+  without ICU falls back to its own order.
+- Book type, file name, file size and file path use the book's first book-format file. For a book with
+  more than one format, the web app uses the library's format priority instead.
+- Reading progress uses the furthest progress across formats. Today it uses the first format that has
+  any.
+
+**Filters**
+
+- The file size filter works. Today it reads the same missing field as the file size sort, so it shows
+  no values. Its ranges also gain 100–250 MB and 2–5 GB, which today's list skips.
+- "No file" includes a book whose only file is a supplementary one.
+- "Unshelved" means on none of your own shelves, for everyone. That's what it means today for most
+  users, but for admins it means on nobody's shelf, because the admin's full list isn't narrowed to
+  their own shelves. For the same reason, admins' book cards in the paged list show only their own
+  shelves.
+
+**Search**
+
+- The search also matches the ASIN.
+- A genre or file name with accents is found only by a search that includes the accents. Titles,
+  series and authors ignore accents either way, as today.
+- Apostrophes and semicolons count, so "dont" doesn't find "don't". The web app removes them before
+  comparing.
+
+## Decisions
+
+Settled on 28 December 2026:
+
+1. **Page sizes:** 100, 250, 500 and 1,000, replacing 24–192. The default is 100.
+2. **Scroll mode:** both modes stay. Continuous scroll loads the next page as you near the end; numbered
+   pages show the pager. Users keep their current choice.
+3. **Select all:** selects every book matching the current view and filters, across all pages, using
+   `/books/ids`.
+4. **API shape:** Grimmory's parameter names and response format, as ported.
+5. **Rollout:** the first prod release includes an admin setting to switch the web app back to the full
+   list without a redeploy. It's removed once paging has proven itself.
 
 ## Rough size
 
