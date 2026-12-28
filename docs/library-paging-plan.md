@@ -1,0 +1,261 @@
+# Library paging plan
+
+**Status:** proposal for review, 28 December 2026. Nothing here is built yet.
+
+The web app loads every book in the library in one request, then filters, sorts, searches and counts in
+the browser. This plan moves that work to the server, so the web app only ever loads the page of books
+it's showing. It follows the design Grimmory already shipped, adapted to Trove's screens.
+
+## Why
+
+Measured on the dev server with 4,510 books, after the comic metadata fix in `80f50260`:
+
+| | Time per load |
+|---|---|
+| `GET /api/v1/books` (the whole library) | about 1.9 s (it was 3.9 s before `80f50260`) |
+| Database part | about 0.5 s: one query returning 4,510 rows of about 150 columns |
+| Backend part | about 1.35 s: building the books and writing about 4 MB of JSON |
+
+The cost grows in step with the library: about 10 s at 25,000 books and about 40 s at 100,000, before the
+browser has to hold and filter all of it. Paging makes each request cost the same however big the
+library is. Estimated from the per-book costs above, a 100-book page takes about 60 ms and a 1,000-book
+page about 0.4 s. These are estimates, to be measured.
+
+**Goal:** a page of books, the sidebar counts and the dashboard all load in well under a second at
+100,000 books, and the web app never downloads the whole library.
+
+## What uses the whole list today
+
+71 web app files read the full list (`bookState`, kept by `BookService`). It loads the first time
+anything asks for it, and the sidebar asks for it as soon as the app opens.
+
+| Area | Files | What it uses the full list for |
+|---|---|---|
+| Book browser (`features/book`) | 23 | Library, shelf, magic shelf, all books and unshelved views; the filter sidebar and its counts; sorting; search within a view; series collapse; selection; table view; the global search box in the top bar |
+| Sidebar menu (`shared/layout`) | 1 | Book counts for all books, each library, shelf and magic shelf, unshelved books, and the number of series |
+| Dashboard | 1 | Last read, last listened, recently added, random and magic shelf rows |
+| Magic shelves | 3 | Evaluating shelf rules in the browser (`book-rule-evaluator.service.ts`) for views and counts |
+| Series browser and series page | 3 | Grouping books into series |
+| Author browser | 2 | Books per author |
+| Metadata manager and bulk actions | 9 | Looking up selected books, bulk edits |
+| Stats | 24 | Every chart is computed from the full list |
+| Other | 5 | File mover, content restrictions editor (lists of categories and tags), comic reader (next book in series), URL helper |
+
+(The notebook screen matched the search, but it loads its own data.)
+
+## What Trove already has
+
+- **Magic shelf rules on the server.** `BookRuleEvaluatorService.toSpecification` turns a shelf's rules
+  into a database query; OPDS and Kobo already use it. It supports every rule field the web app has,
+  plus `genre`. What still needs checking is that each operator gives the same answers as the web app
+  (case, dates, empty values).
+- **Stored search text.** `book_metadata.search_text` holds title, subtitle, series and authors,
+  lowercased and accent-stripped, and is updated whenever metadata is saved. OPDS search uses it.
+- **Batch lookup by ID.** `GET /api/v1/books/batch?ids=…` returns books by ID.
+- **Specification queries.** `BookRepository` already accepts JPA Specifications.
+- **A pager in the web app.** View preferences already offer "scroll" or numbered "pages" (page sizes
+  24, 48, 96 and 192, default 48), with a pager component (`shared/components/book-pager`). Today it
+  pages through the full list in the browser.
+- **Batched comic metadata** for book lists (`BookQueryService`, `80f50260`), and a test that counts
+  the SQL statements a list load runs (`BookListQueryCountDataJpaTest`).
+
+## Grimmory's design (reference)
+
+Grimmory split from the same codebase and has replaced its whole-library list. Its backend browse code
+is about 3,350 lines across 39 files (`backend/.../browse` and `service/browse`).
+
+- **`GET /api/v1/books/page`** with:
+  - `sort`: comma-separated keys, `-` for descending, for example `seriesName,-seriesNumber`.
+  - `facet`: repeatable `key:value`. `+` requires a value and `-` excludes one, for example
+    `facet=genre:Mystery&facet=-tag:Space`.
+  - `facet_logic` for the unprefixed values, `query` for free-text search, and `collapse_series`.
+  - `page`/`size`, or the opaque `cursor` from the previous response.
+- **Response:** `{content, page: {number, size, totalElements, totalPages, cursor}, links}`.
+- **Two-step fetch:** the first query returns only the page's book IDs and the total, which is cheap with
+  any filter or sort. The second loads those books in full by ID. Paging a query that also fetches
+  collections would make Hibernate load every row and page in memory.
+- **The cursor** pins the sort, the filters and the random-sort seed, so pages stay consistent while you
+  move between them. Paging inside it is by offset.
+- **Views as facets:** a library, shelf or magic shelf is just another facet value (magic shelves
+  appear as `magic:<id>` values of the shelf facet).
+- **`GET /api/v1/books/facets`** lists the filters available for the current view. **`GET
+  /api/v1/books/facets/{name}`** returns one filter's values and counts, with search and paging for
+  long lists such as authors. Facet results are cached for 30 seconds.
+- **Search** uses `LIKE` over title, subtitle, series, ISBNs, ASIN, authors, categories and tags.
+- **Access:** library access and content restrictions are applied as part of the query
+  (`BrowseScope`, `ContentRestrictionSpecification`), not afterwards in Java.
+- **Page size** is capped at 100.
+
+Their web app was rebuilt around this API (about 60 files). It has diverged from Trove's, so we'd adapt
+Trove's own screens rather than copy theirs.
+
+## Build approach
+
+**Server: port Grimmory's browse code, with its tests, then adapt it.** It's safer than writing new code:
+
+- **It fits Trove closely.** The two codebases share a history, and a check of Grimmory's 39 browse
+  files found:
+  - Only 3 use classes Trove lacks: their response types (`FacetGroupsResponse` and its parts) and
+    `ContentRestrictionSpecification`, which turns content restrictions into a query condition.
+  - Their queries name 49 entity fields as strings, and all 49 exist on Trove's entities. These names
+    are only checked when the code runs, so the port still needs the tests to run.
+- **Its tests come too:** 15 test files, about 3,000 lines. Code written from scratch would have to
+  rediscover cases Grimmory has already fixed, for example:
+  - counting a filter's values without applying that filter's own selection;
+  - keeping random order stable from page to page;
+  - Hibernate loading every row when a paged query also fetches each book's files.
+- **Later Grimmory fixes stay easy to port.** Both projects are AGPL-3.0. Ported commits credit
+  Grimmory, as earlier ports did.
+
+**Web app: Trove's own code.** Grimmory's screens were redesigned around their API and no longer match
+Trove's. Trove already has the pager, the scrolling list and the selection handling, so those get
+connected to the new endpoints.
+
+**Today's web app behaviour is the spec.** The ported server code has to give the same results as
+Trove's browser-side filtering does now. Known differences to change during the port:
+
+- Grimmory's search isn't accent-insensitive. Trove's is, and keeps the 2-character minimum.
+- Page size goes up to 1,000, not 100.
+- Their rating, match score and other bands may not match Trove's filter ranges. Trove's ranges win.
+- Trove-only sorts and filters get added: for example Smashwords rating, author surname and "all
+  metadata locked".
+
+The checks in [Making sure results match](#making-sure-results-match) catch anything else before a stage
+ships.
+
+## Proposed server API
+
+All new endpoints sit next to the existing ones. `GET /api/v1/books` stays as it is, for API users
+and for screens not yet moved.
+
+| Endpoint | Returns |
+|---|---|
+| `GET /api/v1/books/page` | One page of books for a view, with filters, sort and search (parameters as in Grimmory) |
+| `GET /api/v1/books/page/ids` | Every matching book ID, in order, for "select all" |
+| `GET /api/v1/books/facets` and `/facets/{name}` | Filter values and counts for the sidebar |
+| `GET /api/v1/books/counts` | Sidebar counts: all books, unshelved, each library, shelf and magic shelf, and the number of series |
+
+Details:
+
+- **Views** map to facets: `library:<id>`, `shelf:<id>`, `shelf:magic:<id>`,
+  `shelf_status:unshelved`, and none for all books.
+- **Page size:** any value from 1 to 1,000. The web app setting offers 100, 250, 500 and 1,000, and
+  replaces today's 24–192 options.
+- **Filters:** all 25 of the sidebar's filter types today, with the AND/OR choice:
+  - author, category, series, publisher, tag, mood, language, narrator
+  - read status, personal rating, shelf, shelf status, match score
+  - published date, file size, page count
+  - Amazon, Goodreads and Hardcover ratings
+  - age rating, content rating
+  - comic characters, teams, locations and creators
+
+  Grimmory has nearly all of these; its facet registry is the starting point.
+- **Sorts:** Trove's 30 sort fields and multi-field sorting. Most map to a column. A few need a
+  database expression or a decision:
+  - author by surname
+  - "all metadata locked", which is worked out in Java today from about 40 lock flags
+  - file name, file path and book type
+  - reading progress, which is per user
+  - random, which uses a seed so pages don't repeat
+- **Search** stays accent-insensitive and needs at least 2 characters, as it does in the browser today.
+  - Extend `search_text` to include categories and ISBNs, which today's search box also matches.
+  - Search file names with a separate condition.
+  - Add a `pg_trgm` trigram index so `LIKE '%term%'` stays fast at large sizes; `pg_trgm` is a trusted
+    extension, so it doesn't need a superuser.
+  - Changing `search_text` means a Flyway migration and a one-off rebuild of the stored text. The
+    existing `PopulateSearchTextMigration` shows how.
+- **Series collapse:** one card per series, as in Grimmory's `BookSeriesCollapsePageFetcher`.
+- **Per-user data on each page:**
+  - reading progress (two queries per page, as now)
+  - only the user's own shelves
+  - library access and content restrictions inside the query. Trove's
+    `ContentRestrictionService.applyRestrictions` filters loaded books in Java, so it needs a
+    Specification version like Grimmory's.
+- **Query count:** each page loads with a fixed number of SQL statements, checked by a test like
+  `BookListQueryCountDataJpaTest`.
+
+## Web app changes, by stage
+
+Each stage ships on its own, with the rest of the app still on the full list until its stage. Once a
+stage is out, the full list loads only when someone opens a screen that still needs it.
+
+**Stage 1: the startup path.** After this, opening the app and browsing the library never loads the
+full list.
+
+- Book browser: every view, the filter sidebar, sorting, search within a view, series collapse and
+  the table view use `/books/page` and `/books/facets`.
+- Page size setting from 100 to 1,000. In "pages" mode, numbered pages. In "scroll" mode, the next
+  page loads as you near the end.
+- "Select all" selects every book matching the current view and filters, using `/books/page/ids`.
+  Bulk actions keep working on IDs; where they need full books, they use `/books/batch`.
+- Sidebar counts from `/books/counts`.
+- Dashboard rows from `/books/page` with a sort and a small size; magic shelf rows use the shelf's
+  facet.
+- Global search box from `/books/page?query=…&size=10`.
+- Live updates over the WebSocket:
+  - an updated book that's on the current page is patched in place;
+  - when books are added or removed, the counts and the current page refresh a moment later, or a
+    notice appears if you have books selected.
+
+**Stage 2: series, authors and the smaller screens.**
+
+- Series browser and series page, using series facets or a series endpoint.
+- Author browser.
+- Comic reader's next-in-series lookup.
+- Content restrictions editor's value lists, from facet values.
+- File mover and URL helper, using `/books/batch`.
+
+**Stage 3: metadata manager and bulk actions.** These look up selected books from the full list; they
+move to IDs plus `/books/batch`, and "apply to everything matching a filter" for very large
+selections.
+
+**Stage 4: stats.** The 24 chart components move to server-side totals (counts by year, genre,
+rating and so on) instead of computing them from the full list.
+
+When all four are done, no screen loads the full list. The endpoint stays for API users.
+
+## Performance and scale testing
+
+- **Offset paging** is fine to 100,000 books for normal browsing; deep pages cost a little more. Keyset
+  paging can come later if deep pages turn out slow.
+- **Indexes:** the trigram index on `search_text`, and indexes for the common sorts (title, added
+  date, series). Each one gets checked with `EXPLAIN` before it's added.
+- **A 100,000-book test database:** a separate database on dev, filled by copying the dev library's
+  rows with new IDs, to measure page, facet and count times at that size. Dev's own database and
+  library are left alone.
+- **Migrations:** H2 tests don't run Flyway SQL, so each migration is also checked on Postgres.
+- Before and after timings for each stage, measured the same way as for `80f50260`.
+
+## Making sure results match
+
+The risk in this change is the server answering differently from the browser.
+
+- **Magic shelves:** for every magic shelf on dev, and on prod via a read-only check you'd run, compare
+  the server's book IDs with the web app's evaluator on the same books. Any difference gets fixed before
+  Stage 1 ships.
+- **Filters, sorts and search:** for each filter type and sort field, compare the new endpoint's
+  results and order with the current in-browser logic, on the dev library.
+- **Tests:** server tests for each filter, sort and search rule. Web tests for the pager, selection and
+  live-update behaviour.
+
+## Questions to settle before building
+
+1. **Page sizes:** 100, 250, 500 and 1,000, replacing 24–192? Which default? I'd suggest 100.
+2. **Scroll mode:** keep the continuous scroll, loading page by page, as well as numbered pages?
+3. **Select all:** confirm it means "everything matching the current view and filters", not just the
+   visible page.
+4. **Grimmory compatibility:** keep Grimmory's parameter names and response shape? Porting their code
+   (see [Build approach](#build-approach)) gives us these by default, and keeping them makes their later
+   fixes easier to port.
+5. **Rollout:** should Stage 1 come with a setting to switch back to the full list, as a safety net for
+   the first prod release?
+
+## Rough size
+
+Stage 1 is the largest piece:
+- **Server:** the browse core, filters, sorts, search, facets, counts and access scope, ported from
+  Grimmory with its tests and adapted.
+- **Web app:** the book browser, sidebar, dashboard and global search.
+
+Stages 2 and 3 are each smaller, and Stage 4 is mostly many small chart changes. I'd ship and measure
+each stage before starting the next.
