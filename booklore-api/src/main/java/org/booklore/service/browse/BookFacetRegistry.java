@@ -5,6 +5,7 @@ import jakarta.persistence.PersistenceContext;
 import jakarta.persistence.criteria.Join;
 import jakarta.persistence.criteria.JoinType;
 import jakarta.persistence.criteria.LocalDateField;
+import jakarta.persistence.criteria.Subquery;
 import jakarta.persistence.criteria.Root;
 import org.booklore.exception.ApiError;
 import org.booklore.model.entity.AuthorEntity;
@@ -125,9 +126,8 @@ public class BookFacetRegistry {
                         (root, query, cb, scope) -> {
                             Join<BookEntity, UserBookProgressEntity> progress = root.join("userBookProgress", JoinType.LEFT);
                             progress.on(cb.equal(progress.get("user").get("id"), scope.userId()));
-                            return cb.<ReadStatus>selectCase()
-                                    .when(progress.get("id").isNull(), ReadStatus.UNSET)
-                                    .otherwise(progress.get("readStatus"));
+                            // No progress, or progress without a status, is UNSET, as the book list shows it.
+                            return cb.coalesce(progress.<ReadStatus>get("readStatus"), ReadStatus.UNSET);
                         }),
                 values("personal_rating", "Personal Rating",
                         (values, scope) -> BookFilterSpecification.withPersonalRatings(values, scope.userId()),
@@ -138,8 +138,13 @@ public class BookFacetRegistry {
                         }),
                 number("file_size", "File Size", any(BookFilterSpecification::withFileSizes),
                         (root, query, cb, scope) -> {
+                            // The first book-format file, which the size filter matches, so each book counts once.
                             Join<BookEntity, BookFileEntity> files = root.join("bookFiles", JoinType.LEFT);
-                            files.on(cb.isTrue(files.get("isBookFormat")));
+                            Subquery<Long> first = query.subquery(Long.class);
+                            Root<BookFileEntity> file = first.from(BookFileEntity.class);
+                            first.select(cb.min(file.<Long>get("id")))
+                                    .where(cb.equal(file.get("book"), root), cb.isTrue(file.get("isBookFormat")));
+                            files.on(cb.equal(files.get("id"), first));
                             return files.get("fileSizeKb");
                         }).banded(FILE_SIZE_BANDS),
                 names("comic_character", "Comic Characters", any(values -> BookFilterSpecification.withComicCollection("characters", values, idsFor(ComicCharacterEntity.class))),

@@ -5,6 +5,7 @@ import jakarta.persistence.PersistenceContext;
 import org.booklore.BookloreApplication;
 import org.booklore.model.dto.*;
 import org.booklore.model.entity.*;
+import org.booklore.model.enums.BookFileType;
 import org.booklore.model.enums.ReadStatus;
 import org.booklore.repository.BookRepository;
 import org.booklore.service.task.TaskCronService;
@@ -231,8 +232,9 @@ class BookRuleEvaluatorEdgeCasesTest {
             assertThatCode(() -> findMatchingIds(group)).doesNotThrowAnyException();
         }
 
+        // A rule that can't be applied matches no books, as in the web app, rather than the whole library.
         @Test
-        void inBetween_withNullStart_returnsAllBooks() {
+        void inBetween_withNullStart_matchesNoBooks() {
             BookEntity book = createBook("Any Book");
             book.getMetadata().setPageCount(300);
             em.merge(book.getMetadata());
@@ -250,11 +252,12 @@ class BookRuleEvaluatorEdgeCasesTest {
             group.setRules(List.of(rule));
 
             List<Long> ids = findMatchingIds(group);
-            assertThat(ids).contains(book.getId());
+            assertThat(ids).doesNotContain(book.getId());
         }
 
+        // A rule that can't be applied matches no books, as in the web app, rather than the whole library.
         @Test
-        void inBetween_withNullEnd_returnsAllBooks() {
+        void inBetween_withNullEnd_matchesNoBooks() {
             BookEntity book = createBook("Any Book");
             book.getMetadata().setPageCount(300);
             em.merge(book.getMetadata());
@@ -272,7 +275,7 @@ class BookRuleEvaluatorEdgeCasesTest {
             group.setRules(List.of(rule));
 
             List<Long> ids = findMatchingIds(group);
-            assertThat(ids).contains(book.getId());
+            assertThat(ids).doesNotContain(book.getId());
         }
     }
 
@@ -763,8 +766,9 @@ class BookRuleEvaluatorEdgeCasesTest {
             assertThat(ids).doesNotContain(readEn.getId(), noProgressFr.getId());
         }
 
+        // Another user's READ is theirs: this user hasn't read the book, so it isn't excluded.
         @Test
-        void excludesAll_noProgress_withOtherUserProgress_bookExcludedByUserFilter() {
+        void excludesAll_otherUsersProgressDoesNotCount() {
             BookLoreUserEntity user2 = BookLoreUserEntity.builder()
                     .username("otheruser2")
                     .passwordHash("hash2")
@@ -784,8 +788,7 @@ class BookRuleEvaluatorEdgeCasesTest {
 
             List<Long> ids = findMatchingIds(singleRule(RuleField.READ_STATUS, RuleOperator.EXCLUDES_ALL,
                     List.of("READ", "ABANDONED")));
-            assertThat(ids).doesNotContain(book.getId());
-            assertThat(ids).contains(noProgressBook.getId());
+            assertThat(ids).contains(book.getId(), noProgressBook.getId());
         }
     }
 
@@ -979,6 +982,227 @@ class BookRuleEvaluatorEdgeCasesTest {
             List<Long> ids = findMatchingIds(group);
             assertThat(ids).contains(match.getId());
             assertThat(ids).doesNotContain(wrongLang.getId());
+        }
+    }
+
+    /** Behaviour checked against the web app's own rule evaluator, which the paged library now relies on. */
+    @Nested
+    class SameAsWebAppTests {
+
+        private int fileCount;
+
+        private BookFileEntity addFile(BookEntity book, BookFileType type, boolean bookFormat, Long sizeKb) {
+            BookFileEntity file = BookFileEntity.builder()
+                    .book(book)
+                    .fileName("file-" + (++fileCount) + "." + type.name().toLowerCase())
+                    .fileSubPath("")
+                    .isBookFormat(bookFormat)
+                    .bookType(type)
+                    .fileSizeKb(sizeKb)
+                    .build();
+            em.persist(file);
+            em.flush();
+            return file;
+        }
+
+        private BookEntity inSeries(String title, String series, Float number) {
+            BookEntity book = createBook(title);
+            book.getMetadata().setSeriesName(series);
+            book.getMetadata().setSeriesNumber(number);
+            em.merge(book.getMetadata());
+            em.flush();
+            return book;
+        }
+
+        private void progress(BookLoreUserEntity who, BookEntity book, ReadStatus status, Instant finished) {
+            em.persist(UserBookProgressEntity.builder().user(who).book(book).readStatus(status).dateFinished(finished).build());
+            em.flush();
+        }
+
+        private BookLoreUserEntity otherUser() {
+            BookLoreUserEntity other = BookLoreUserEntity.builder()
+                    .username("reader-" + System.nanoTime()).passwordHash("hash").isDefaultPassword(true).name("Other Reader").build();
+            em.persist(other);
+            em.flush();
+            return other;
+        }
+
+        @Test
+        void anotherUsersProgressDoesNotHideABook() {
+            BookEntity book = createBook("Read By Someone Else");
+            progress(otherUser(), book, ReadStatus.READ, Instant.now());
+            em.clear();
+
+            assertThat(findMatchingIds(singleRule(RuleField.ADDED_ON, RuleOperator.WITHIN_LAST, 30)))
+                    .contains(book.getId());
+            assertThat(findMatchingIds(singleRule(RuleField.READ_STATUS, RuleOperator.EQUALS, "UNSET")))
+                    .contains(book.getId());
+            assertThat(findMatchingIds(singleRule(RuleField.READ_STATUS, RuleOperator.EQUALS, "READ")))
+                    .doesNotContain(book.getId());
+        }
+
+        @Test
+        void unsetMeansNoProgressNoStatusOrStoredUnset() {
+            BookEntity none = createBook("No Progress");
+            BookEntity noStatus = createBook("Progress Without Status");
+            progress(user, noStatus, null, null);
+            BookEntity stored = createBook("Stored Unset");
+            progress(user, stored, ReadStatus.UNSET, null);
+            BookEntity read = createBook("Read");
+            progress(user, read, ReadStatus.READ, null);
+            em.clear();
+
+            assertThat(findMatchingIds(singleRule(RuleField.READ_STATUS, RuleOperator.EQUALS, "UNSET")))
+                    .contains(none.getId(), noStatus.getId(), stored.getId()).doesNotContain(read.getId());
+            assertThat(findMatchingIds(singleRule(RuleField.READ_STATUS, RuleOperator.NOT_EQUALS, "UNSET")))
+                    .contains(read.getId()).doesNotContain(none.getId(), noStatus.getId(), stored.getId());
+            assertThat(findMatchingIds(singleRule(RuleField.READ_STATUS, RuleOperator.EXCLUDES_ALL, List.of("READ"))))
+                    .contains(none.getId(), noStatus.getId(), stored.getId()).doesNotContain(read.getId());
+            // Empty means no progress at all; a status of UNSET is a status.
+            assertThat(findMatchingIds(singleRule(RuleField.READ_STATUS, RuleOperator.IS_EMPTY, null)))
+                    .contains(none.getId()).doesNotContain(stored.getId(), read.getId());
+        }
+
+        @Test
+        void fileTypeMatchesAnyBookFormatFile() {
+            BookEntity epub = createBook("Epub Book");
+            addFile(epub, BookFileType.EPUB, true, 100L);
+            BookEntity both = createBook("Pdf And Epub");
+            addFile(both, BookFileType.PDF, true, 100L);
+            addFile(both, BookFileType.EPUB, true, 100L);
+            BookEntity extraOnly = createBook("Epub Only As Extra");
+            addFile(extraOnly, BookFileType.EPUB, false, 100L);
+            BookEntity comic = createBook("Comic");
+            addFile(comic, BookFileType.CBX, true, 100L);
+            em.clear();
+
+            assertThat(findMatchingIds(singleRule(RuleField.FILE_TYPE, RuleOperator.EQUALS, "epub")))
+                    .contains(epub.getId(), both.getId()).doesNotContain(extraOnly.getId(), comic.getId());
+            assertThat(findMatchingIds(singleRule(RuleField.FILE_TYPE, RuleOperator.INCLUDES_ANY, List.of("pdf"))))
+                    .contains(both.getId()).doesNotContain(epub.getId());
+            assertThat(findMatchingIds(singleRule(RuleField.FILE_TYPE, RuleOperator.NOT_EQUALS, "epub")))
+                    .contains(extraOnly.getId(), comic.getId()).doesNotContain(epub.getId(), both.getId());
+            // The web app's extensions name their type: cbz is a comic.
+            assertThat(findMatchingIds(singleRule(RuleField.FILE_TYPE, RuleOperator.EQUALS, "cbz")))
+                    .contains(comic.getId()).doesNotContain(epub.getId());
+        }
+
+        @Test
+        void fileSizeIsTheFirstBookFormatFiles() {
+            BookEntity small = createBook("Small First");
+            addFile(small, BookFileType.EPUB, true, 500L);
+            addFile(small, BookFileType.PDF, true, 5_000L);
+            BookEntity large = createBook("Large");
+            addFile(large, BookFileType.PDF, true, 5_000L);
+            BookEntity noFile = createBook("No File");
+            em.clear();
+
+            assertThat(findMatchingIds(singleRule(RuleField.FILE_SIZE, RuleOperator.GREATER_THAN, 1024)))
+                    .contains(large.getId()).doesNotContain(small.getId(), noFile.getId());
+            assertThat(findMatchingIds(singleRule(RuleField.FILE_SIZE, RuleOperator.LESS_THAN, 1024)))
+                    .contains(small.getId()).doesNotContain(large.getId(), noFile.getId());
+            assertThat(findMatchingIds(singleRule(RuleField.FILE_SIZE, RuleOperator.IS_EMPTY, null)))
+                    .contains(noFile.getId()).doesNotContain(small.getId(), large.getId());
+        }
+
+        @Test
+        void emptyNumbersAndDatesAreJustMissing() {
+            BookEntity counted = createBook("Has Page Count");
+            counted.getMetadata().setPageCount(250);
+            em.merge(counted.getMetadata());
+            BookEntity uncounted = createBook("No Page Count");
+            BookEntity finished = createBook("Finished");
+            progress(user, finished, ReadStatus.READ, Instant.parse("2026-03-01T10:00:00Z"));
+            em.flush();
+            em.clear();
+
+            assertThat(findMatchingIds(singleRule(RuleField.PAGE_COUNT, RuleOperator.IS_EMPTY, null)))
+                    .contains(uncounted.getId()).doesNotContain(counted.getId());
+            assertThat(findMatchingIds(singleRule(RuleField.DATE_FINISHED, RuleOperator.IS_NOT_EMPTY, null)))
+                    .contains(finished.getId()).doesNotContain(counted.getId());
+        }
+
+        @Test
+        void readingDatesCompareByDate() {
+            BookEntity early = createBook("Finished Early");
+            progress(user, early, ReadStatus.READ, Instant.parse("2025-05-01T10:00:00Z"));
+            BookEntity late = createBook("Finished Late");
+            progress(user, late, ReadStatus.READ, Instant.parse("2026-05-01T10:00:00Z"));
+            BookEntity unread = createBook("Not Finished");
+            em.clear();
+
+            assertThat(findMatchingIds(singleRule(RuleField.DATE_FINISHED, RuleOperator.GREATER_THAN, "2026-01-01")))
+                    .contains(late.getId()).doesNotContain(early.getId(), unread.getId());
+            assertThat(findMatchingIds(singleRule(RuleField.DATE_FINISHED, RuleOperator.LESS_THAN, "2026-01-01")))
+                    .contains(early.getId()).doesNotContain(late.getId(), unread.getId());
+
+            Rule between = new Rule();
+            between.setField(RuleField.DATE_FINISHED);
+            between.setOperator(RuleOperator.IN_BETWEEN);
+            between.setValueStart("2025-01-01");
+            between.setValueEnd("2025-12-31");
+            GroupRule group = new GroupRule();
+            group.setJoin(JoinType.AND);
+            group.setRules(List.of(between));
+            assertThat(findMatchingIds(group)).contains(early.getId()).doesNotContain(late.getId(), unread.getId());
+        }
+
+        @Test
+        void fullyReadNeedsEveryBookRead() {
+            BookEntity read = inSeries("Half Read 1", "Half Read Series", 1f);
+            progress(user, read, ReadStatus.READ, null);
+            BookEntity unopened = inSeries("Half Read 2", "Half Read Series", 2f);
+            BookEntity a = inSeries("All Read 1", "All Read Series", 1f);
+            progress(user, a, ReadStatus.READ, null);
+            BookEntity b = inSeries("All Read 2", "All Read Series", 2f);
+            progress(user, b, ReadStatus.READ, null);
+            // A deleted book isn't part of the series.
+            BookEntity deleted = inSeries("All Read 3", "All Read Series", 3f);
+            deleted.setDeleted(true);
+            em.merge(deleted);
+            em.flush();
+            em.clear();
+
+            assertThat(findMatchingIds(singleRule(RuleField.SERIES_STATUS, RuleOperator.EQUALS, "fully_read")))
+                    .contains(a.getId(), b.getId()).doesNotContain(read.getId(), unopened.getId());
+        }
+
+        @Test
+        void gapRulesNeedANumberedBook() {
+            BookEntity unnumbered = inSeries("Unnumbered 1", "Unnumbered Series", null);
+            inSeries("Unnumbered 2", "Unnumbered Series", null);
+            BookEntity second = inSeries("From Two", "From Two Series", 2f);
+            em.clear();
+
+            assertThat(findMatchingIds(singleRule(RuleField.SERIES_GAPS, RuleOperator.EQUALS, "missing_first")))
+                    .contains(second.getId()).doesNotContain(unnumbered.getId());
+        }
+
+        @Test
+        void negatedSeriesRulesSkipBooksOutsideASeries() {
+            BookEntity loose = createBook("Not In A Series");
+            BookEntity inOne = inSeries("In A Series", "Some Series", 1f);
+            em.clear();
+
+            assertThat(findMatchingIds(singleRule(RuleField.SERIES_STATUS, RuleOperator.NOT_EQUALS, "reading")))
+                    .contains(inOne.getId()).doesNotContain(loose.getId());
+            // An unknown value matches nothing.
+            assertThat(findMatchingIds(singleRule(RuleField.SERIES_STATUS, RuleOperator.EQUALS, "no_such_status")))
+                    .doesNotContain(inOne.getId(), loose.getId());
+        }
+
+        @Test
+        void nextUnreadIgnoresOtherUsersProgress() {
+            BookEntity first = inSeries("Next 1", "Next Series", 1f);
+            progress(user, first, ReadStatus.READ, null);
+            BookEntity second = inSeries("Next 2", "Next Series", 2f);
+            BookEntity third = inSeries("Next 3", "Next Series", 3f);
+            // Someone else finishing book 2 doesn't make book 3 this user's next.
+            progress(otherUser(), second, ReadStatus.READ, null);
+            em.clear();
+
+            assertThat(findMatchingIds(singleRule(RuleField.SERIES_POSITION, RuleOperator.EQUALS, "next_unread")))
+                    .contains(second.getId()).doesNotContain(first.getId(), third.getId());
         }
     }
 }

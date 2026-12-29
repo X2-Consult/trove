@@ -30,6 +30,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -180,7 +181,7 @@ public class BrowseService<E, T> {
         int limit = Math.min(pageable.getPageSize(), MAX_VALUES);
         int offset = page * limit;
         // One extra value shows whether a next page exists
-        List<FacetResponseBuilder.FacetCount> counts = count(def.groupBy().getFirst(), base, scope, term, offset, limit + 1);
+        List<FacetResponseBuilder.FacetCount> counts = count(def.groupBy().getFirst(), def.ignoresCase(), base, scope, term, offset, limit + 1);
         boolean hasNext = counts.size() > limit;
         FacetGroup group = builder.group(def.key(), def.title(), hasNext ? counts.subList(0, limit) : counts);
         return new FacetGroupsResponse(builder.pagedLinks(term, page, limit, hasNext), List.of(group));
@@ -191,7 +192,7 @@ public class BrowseService<E, T> {
         FacetDef<E> def = entity.facets().find(facetName);
         Specification<E> base = entity.filter(null, Map.of(), FacetLogic.OR, scope, def.key());
         String term = search == null || search.isBlank() ? null : search.trim();
-        return count(def.groupBy().getFirst(), base, scope, term, 0, Integer.MAX_VALUE).stream()
+        return count(def.groupBy().getFirst(), def.ignoresCase(), base, scope, term, 0, Integer.MAX_VALUE).stream()
                 .map(FacetResponseBuilder.FacetCount::value)
                 .toList();
     }
@@ -210,7 +211,7 @@ public class BrowseService<E, T> {
         }
         int limit = def.allValues() ? Integer.MAX_VALUE : MAX_VALUES;
         List<FacetResponseBuilder.FacetCount> counts = Stream.concat(
-                        def.groupBy().stream().flatMap(source -> count(source, base, scope, null, 0, limit).stream()),
+                        def.groupBy().stream().flatMap(source -> count(source, def.ignoresCase(), base, scope, null, 0, limit).stream()),
                         extraCounts(def, base, scope).stream())
                 .toList();
         if (def.groupBy().size() > 1 || def.extraValues() != null) {
@@ -282,12 +283,11 @@ public class BrowseService<E, T> {
         return !entityManager.createQuery(cq).setMaxResults(1).getResultList().isEmpty();
     }
 
-    private List<FacetResponseBuilder.FacetCount> count(FacetValueSource<E> source, Specification<E> base, BrowseScope scope) {
-        return count(source, base, scope, null, 0, MAX_VALUES);
-    }
-
     @SuppressWarnings("unchecked")
-    private List<FacetResponseBuilder.FacetCount> count(FacetValueSource<E> source, Specification<E> base, BrowseScope scope, String term, int offset, int limit) {
+    private List<FacetResponseBuilder.FacetCount> count(FacetValueSource<E> source, boolean ignoresCase, Specification<E> base, BrowseScope scope, String term, int offset, int limit) {
+        if (ignoresCase) {
+            return countIgnoringCase(source, base, scope, term, offset, limit);
+        }
         CriteriaBuilder cb = entityManager.getCriteriaBuilder();
         CriteriaQuery<Tuple> cq = cb.createTupleQuery();
         Root<E> root = cq.from(entity.type());
@@ -315,6 +315,76 @@ public class BrowseService<E, T> {
                 .getResultList().stream()
                 .map(tuple -> new FacetResponseBuilder.FacetCount(String.valueOf(tuple.get("value")), tuple.get("count", Long.class)))
                 .toList();
+    }
+
+    /**
+     * Counts a facet whose filter ignores case: spellings that differ only in case are one value, as the
+     * filter finds them all, shown in the spelling most of its books have. Two queries: the counts by
+     * lower-cased value, then the spellings of just the values on this page.
+     */
+    @SuppressWarnings("unchecked")
+    private List<FacetResponseBuilder.FacetCount> countIgnoringCase(FacetValueSource<E> source, Specification<E> base, BrowseScope scope, String term, int offset, int limit) {
+        CriteriaBuilder cb = entityManager.getCriteriaBuilder();
+        CriteriaQuery<Tuple> cq = cb.createTupleQuery();
+        Root<E> root = cq.from(entity.type());
+        Expression<String> key = cb.lower((Expression<String>) source.resolve(root, cq, cb, scope));
+
+        List<Predicate> predicates = new ArrayList<>();
+        Predicate basePredicate = base.toPredicate(root, cq, cb);
+        if (basePredicate != null) {
+            predicates.add(basePredicate);
+        }
+        predicates.add(cb.isNotNull(key));
+        if (term != null) {
+            predicates.add(cb.like(key, containing(term), LIKE_ESCAPE));
+        }
+        // Distinct books: a book can have two spellings of one name.
+        Expression<Long> count = cb.countDistinct(root.get("id"));
+        cq.multiselect(key.alias("value"), count.alias("count"));
+        cq.where(predicates.toArray(Predicate[]::new));
+        cq.groupBy(key);
+        cq.orderBy(cb.desc(count), cb.asc(key));
+        List<Tuple> rows = entityManager.createQuery(cq).setFirstResult(offset).setMaxResults(limit).getResultList();
+        if (rows.isEmpty()) {
+            return List.of();
+        }
+
+        Map<String, String> spellings = spellings(source, base, scope, rows.stream().map(row -> row.get("value", String.class)).toList());
+        return rows.stream()
+                .map(row -> {
+                    String lower = row.get("value", String.class);
+                    return new FacetResponseBuilder.FacetCount(spellings.getOrDefault(lower, lower), row.get("count", Long.class));
+                })
+                .toList();
+    }
+
+    /** The most common spelling of each lower-cased value, among the books the facet counts. */
+    @SuppressWarnings("unchecked")
+    private Map<String, String> spellings(FacetValueSource<E> source, Specification<E> base, BrowseScope scope, List<String> keys) {
+        CriteriaBuilder cb = entityManager.getCriteriaBuilder();
+        CriteriaQuery<Tuple> cq = cb.createTupleQuery();
+        Root<E> root = cq.from(entity.type());
+        Expression<String> value = (Expression<String>) source.resolve(root, cq, cb, scope);
+
+        List<Predicate> predicates = new ArrayList<>();
+        Predicate basePredicate = base.toPredicate(root, cq, cb);
+        if (basePredicate != null) {
+            predicates.add(basePredicate);
+        }
+        predicates.add(cb.lower(value).in(keys));
+        Expression<Long> count = cb.countDistinct(root.get("id"));
+        cq.multiselect(value.alias("value"), count.alias("count"));
+        cq.where(predicates.toArray(Predicate[]::new));
+        cq.groupBy(value);
+        // Most books first; between equals, the spelling that sorts first, so the choice is stable.
+        cq.orderBy(cb.desc(count), cb.asc(value));
+
+        Map<String, String> spellings = new HashMap<>();
+        for (Tuple row : entityManager.createQuery(cq).getResultList()) {
+            String spelling = row.get("value", String.class);
+            spellings.putIfAbsent(spelling.toLowerCase(Locale.ROOT), spelling);
+        }
+        return spellings;
     }
 
     @SuppressWarnings("unchecked")

@@ -1,5 +1,7 @@
 package org.booklore.service.opds;
 
+import com.github.benmanes.caffeine.cache.Cache;
+import com.github.benmanes.caffeine.cache.Caffeine;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.booklore.exception.ApiError;
@@ -23,13 +25,21 @@ import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.domain.Specification;
+import org.hibernate.JDBCException;
+import org.hibernate.exception.DataException;
+import org.hibernate.exception.SQLGrammarException;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.ObjectMapper;
 
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -47,6 +57,13 @@ public class MagicShelfBookService {
     private final ContentRestrictionService contentRestrictionService;
     private final ObjectMapper objectMapper;
     private final ReadingProgressService readingProgressService;
+    private final PlatformTransactionManager transactionManager;
+
+    /** Shelves whose rules the database refused, by shelf and rules, so each version is tried once. */
+    private final Cache<String, Boolean> rulesRefused = Caffeine.newBuilder()
+            .maximumSize(2_000)
+            .expireAfterWrite(Duration.ofHours(12))
+            .build();
 
     public Page<Book> getBooksByMagicShelfId(Long userId, Long magicShelfId, int page, int size) {
         MagicShelfEntity shelf = validateMagicShelfAccess(userId, magicShelfId);
@@ -143,7 +160,51 @@ public class MagicShelfBookService {
         } catch (Exception e) {
             throw new IllegalStateException("Magic shelf " + shelf.getId() + " rules can't be read: " + e.getMessage(), e);
         }
-        return ruleEvaluatorService.toSpecification(groupRule, userId);
+        Specification<BookEntity> rules = ruleEvaluatorService.toSpecification(groupRule, userId);
+        return rulesRun(shelf, rules) ? rules : (root, query, cb) -> cb.disjunction();
+    }
+
+    /**
+     * Whether the database runs this shelf's rules. One shelf whose query fails would otherwise fail the
+     * whole filter list and sidebar counts, since they share a transaction: such a shelf shows no books
+     * instead. Checked once per version of the rules, in a transaction of its own. Only an error in the
+     * query itself counts; anything else (a busy connection pool, say) leaves the shelf as it is.
+     */
+    boolean rulesRun(MagicShelfEntity shelf, Specification<BookEntity> rules) {
+        String key = shelf.getId() + ":" + Objects.hashCode(shelf.getFilterJson());
+        Boolean refused = rulesRefused.getIfPresent(key);
+        if (refused != null) {
+            return !refused;
+        }
+        TransactionTemplate separate = new TransactionTemplate(transactionManager);
+        separate.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        separate.setReadOnly(true);
+        try {
+            separate.executeWithoutResult(status -> bookRepository.exists(rules));
+            rulesRefused.put(key, false);
+            return true;
+        } catch (RuntimeException e) {
+            JDBCException sqlError = findCause(e, SQLGrammarException.class);
+            if (sqlError == null) {
+                sqlError = findCause(e, DataException.class);
+            }
+            if (sqlError == null) {
+                log.debug("Couldn't check magic shelf {}'s rules: {}", shelf.getId(), e.getMessage());
+                return true;
+            }
+            log.warn("Magic shelf {} shows no books: the database can't run its rules ({})", shelf.getId(), sqlError.getMessage());
+            rulesRefused.put(key, true);
+            return false;
+        }
+    }
+
+    private static <T extends Throwable> T findCause(Throwable error, Class<T> type) {
+        for (Throwable t = error; t != null; t = t.getCause() == t ? null : t.getCause()) {
+            if (type.isInstance(t)) {
+                return type.cast(t);
+            }
+        }
+        return null;
     }
 
     public String getMagicShelfName(Long magicShelfId) {

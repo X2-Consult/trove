@@ -673,14 +673,15 @@ class BookRuleEvaluatorServiceIntegrationTest {
             assertThat(ids).contains(book.getId());
         }
 
+        // A rule that can't be applied matches no books, as in the web app, rather than the whole library.
         @Test
-        void nullValue_returnsAllBooks() {
+        void nullValue_matchesNoBooks() {
             BookEntity book = createBook("Any Book");
             em.flush();
             em.clear();
 
             List<Long> ids = findMatchingIds(singleRule(RuleField.ADDED_ON, RuleOperator.WITHIN_LAST, null, null, "days"));
-            assertThat(ids).contains(book.getId());
+            assertThat(ids).doesNotContain(book.getId());
         }
     }
 
@@ -1742,14 +1743,15 @@ class BookRuleEvaluatorServiceIntegrationTest {
             assertThat(ids).doesNotContain(noNarrator.getId());
         }
 
+        // An unknown field is never present, as in the web app.
         @Test
-        void unknownField_matchesAll() {
+        void unknownField_matchesNothing() {
             BookEntity book = createBook("Any Book");
             em.flush();
             em.clear();
 
             List<Long> ids = findMatchingIds(singleRule(RuleField.METADATA_PRESENCE, RuleOperator.EQUALS, "nonExistentField"));
-            assertThat(ids).contains(book.getId());
+            assertThat(ids).doesNotContain(book.getId());
         }
 
         @Test
@@ -2101,24 +2103,26 @@ class BookRuleEvaluatorServiceIntegrationTest {
             assertThat(ids).doesNotContain(withPages.getId());
         }
 
+        // An unknown field is never present, so every book lacks it, as in the web app.
         @Test
-        void hasNot_unknownField_matchesNothing() {
+        void hasNot_unknownField_matchesAll() {
             BookEntity book = createBook("Any Book 2");
             em.flush();
             em.clear();
 
             List<Long> ids = findMatchingIds(singleRule(RuleField.METADATA_PRESENCE, RuleOperator.NOT_EQUALS, "nonExistentField"));
-            assertThat(ids).doesNotContain(book.getId());
+            assertThat(ids).contains(book.getId());
         }
 
+        // No field named: nothing is present, as in the web app.
         @Test
-        void has_nullValue_matchesAll() {
+        void has_nullValue_matchesNothing() {
             BookEntity book = createBook("Null Value Book");
             em.flush();
             em.clear();
 
             List<Long> ids = findMatchingIds(singleRule(RuleField.METADATA_PRESENCE, RuleOperator.EQUALS, null));
-            assertThat(ids).contains(book.getId());
+            assertThat(ids).doesNotContain(book.getId());
         }
 
         @Test

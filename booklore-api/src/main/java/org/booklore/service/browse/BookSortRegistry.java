@@ -133,11 +133,16 @@ public class BookSortRegistry {
     private static SortOrderBuilder<BookEntity> readStatusRank() {
         return ctx -> {
             CriteriaBuilder cb = ctx.cb();
-            CriteriaBuilder.SimpleCase<ReadStatus, Integer> rank = cb.selectCase(progressJoin(ctx).get("readStatus"));
+            // As the book list shows it: progress without a status is UNSET, no progress is empty.
+            Join<?, ?> progress = progressJoin(ctx);
+            CriteriaBuilder.SimpleCase<ReadStatus, Integer> rank =
+                    cb.selectCase(cb.coalesce(progress.<ReadStatus>get("readStatus"), ReadStatus.UNSET));
             for (int i = 0; i < READ_STATUS_ORDER.size(); i++) {
                 rank = rank.when(READ_STATUS_ORDER.get(i), i);
             }
-            return List.of(order(ctx, rank.otherwise(cb.nullLiteral(Integer.class))));
+            return List.of(order(ctx, cb.<Integer>selectCase()
+                    .when(cb.isNull(progress.get("id")), cb.nullLiteral(Integer.class))
+                    .otherwise(rank.otherwise(cb.nullLiteral(Integer.class)))));
         };
     }
 

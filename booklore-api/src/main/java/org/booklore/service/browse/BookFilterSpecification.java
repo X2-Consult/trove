@@ -290,7 +290,7 @@ public class BookFilterSpecification {
 
             Predicate isReal = root.get("id").in(sub);
             
-            // UNSET means either no progress entry OR entry with UNSET status
+            // UNSET means no progress entry, or an entry without a status or with UNSET, as the book list shows it
             Subquery<Long> anyEntrySub = query.subquery(Long.class);
             Root<UserBookProgressEntity> anyEntryRoot = anyEntrySub.from(UserBookProgressEntity.class);
             anyEntrySub.select(anyEntryRoot.get("book").get("id"))
@@ -303,7 +303,8 @@ public class BookFilterSpecification {
             unsetEntrySub.select(unsetEntryRoot.get("book").get("id"))
                     .where(
                             cb.equal(unsetEntryRoot.get("user").get("id"), userId),
-                            cb.equal(unsetEntryRoot.get("readStatus"), ReadStatus.UNSET)
+                            cb.or(cb.isNull(unsetEntryRoot.get("readStatus")),
+                                    cb.equal(unsetEntryRoot.get("readStatus"), ReadStatus.UNSET))
                     );
             Predicate hasUnsetEntry = root.get("id").in(unsetEntrySub);
             

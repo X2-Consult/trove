@@ -150,6 +150,22 @@ class BookBrowseTroveTest {
     }
 
     @Test
+    void progressWithoutAStatusIsUnsetInTheFilterCountAndSort() {
+        Long noStatus = progress(book("A"), null);
+        Long stored = progress(book("B"), ReadStatus.UNSET);
+        Long none = book("C").getId();
+        Long read = progress(book("D"), ReadStatus.READ);
+        em.flush();
+
+        assertThat(facetIds("read_status", List.of("UNSET"))).containsExactlyInAnyOrder(noStatus, stored, none);
+        signInAsReader();
+        assertThat(count(facet("read_status"), "UNSET")).isEqualTo(3);
+        assertThat(count(facet("read_status"), "READ")).isEqualTo(1);
+        // The book list shows progress without a status as UNSET, first; a book without progress has no status, last.
+        assertThat(sortedIds("readStatus")).startsWith(noStatus, stored).endsWith(read, none);
+    }
+
+    @Test
     void authorSortsByFirstAuthorAndBySurname() {
         Long ann = book("A", List.of("Ann Zed")).getId();
         Long bob = book("B", List.of("Bob Young", "Ann Zed")).getId();
@@ -304,6 +320,43 @@ class BookBrowseTroveTest {
                 .containsSubsequence("0..<1024", "102400..<256000", "2097152..<5242880", "5242880..*");
         assertThat(count(facet("file_size"), "102400..<256000")).isEqualTo(1);
         assertThat(count(facet("page_count"), "0..<50")).isEqualTo(1);
+    }
+
+    @Test
+    void fileSizeCountsTheFileTheFilterMatches() {
+        BookEntity book = book("A");
+        file(book, "", "a.epub", BookFileType.EPUB, 500L, true);
+        file(book, "", "a.pdf", BookFileType.PDF, 150_000L, true);
+        em.flush();
+
+        assertThat(facetIds("file_size", List.of("0..<1024"))).containsExactly(book.getId());
+        assertThat(facetIds("file_size", List.of("102400..<256000"))).isEmpty();
+        signInAsReader();
+        assertThat(count(facet("file_size"), "0..<1024")).isEqualTo(1);
+        assertThat(count(facet("file_size"), "102400..<256000")).isZero();
+    }
+
+    @Test
+    void namesThatDifferOnlyInCaseAreOneValueInTheirMostCommonSpelling() {
+        for (String publisher : List.of("Northwind Press", "Northwind Press", "NORTHWIND PRESS", "Harbour House")) {
+            book("Book " + publisher).getMetadata().setPublisher(publisher);
+        }
+        BookEntity bothGenres = book("Both Spellings");
+        bothGenres.getMetadata().setCategories(Set.of(category("Space Opera"), category("space opera")));
+        book("One Spelling").getMetadata().setCategories(Set.of(category("space opera")));
+        em.flush();
+
+        signInAsReader();
+        FacetGroup publishers = facet("publisher");
+        assertThat(publishers.links()).extracting(l -> l.value()).containsExactly("Northwind Press", "Harbour House");
+        assertThat(count(publishers, "Northwind Press")).isEqualTo(3);
+        assertThat(facetIds("publisher", List.of("Northwind Press"))).hasSize(3);
+        // A book with both spellings counts once.
+        assertThat(count(facet("genre"), "space opera")).isEqualTo(2);
+        assertThat(facetIds("genre", List.of("space opera"))).hasSize(2);
+        // Searching finds the value whatever its case.
+        FacetGroup found = bookBrowse.getFacet("publisher", null, null, null, "northwind", PageRequest.of(0, 100)).facets().getFirst();
+        assertThat(found.links()).extracting(l -> l.value()).containsExactly("Northwind Press");
     }
 
     @Test

@@ -257,8 +257,9 @@ class BookRuleEvaluatorNumericFieldsTest {
             assertThat(ids).doesNotContain(shortBook.getId());
         }
 
+        // A rule that can't be applied matches no books, as in the web app, rather than the whole library.
         @Test
-        void nonNumericStringValue_returnsAllBooks() {
+        void nonNumericStringValue_matchesNoBooks() {
             BookEntity book = createBook("Any Book");
             book.setMetadataMatchScore(50f);
             em.merge(book);
@@ -266,7 +267,7 @@ class BookRuleEvaluatorNumericFieldsTest {
             em.clear();
 
             List<Long> ids = findMatchingIds(singleRule(RuleField.METADATA_SCORE, RuleOperator.GREATER_THAN, "not_a_number"));
-            assertThat(ids).contains(book.getId());
+            assertThat(ids).doesNotContain(book.getId());
         }
     }
 
