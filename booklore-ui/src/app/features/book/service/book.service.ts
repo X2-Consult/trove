@@ -190,9 +190,10 @@ export class BookService {
         tap(() => {
           const batchIds = new Set(batch);
           const currentState = this.bookStateService.getCurrentBookState();
+          // Keeps "loaded" as it was: with paging, the state may hold only the books pages showed.
           this.bookStateService.updateBookState({
+            ...currentState,
             books: (currentState.books || []).filter(book => !batchIds.has(book.id)),
-            loaded: true,
             error: null,
           });
         })

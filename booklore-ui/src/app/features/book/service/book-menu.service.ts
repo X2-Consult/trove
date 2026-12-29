@@ -6,6 +6,7 @@ import {AGE_RATING_OPTIONS, CONTENT_RATING_LABELS, readStatusLabels} from '../co
 import {ReadStatus} from '../model/book.model';
 import {ResetProgressTypes} from '../../../shared/constants/reset-progress-type';
 import {finalize} from 'rxjs';
+import {BookBrowseService} from './book-browse.service';
 import {LoadingService} from '../../../core/services/loading.service';
 import {User} from '../../settings/user-management/user.service';
 import {APIException} from '../../../shared/models/api-exception.model';
@@ -22,6 +23,7 @@ export class BookMenuService {
   bookService = inject(BookService);
   bookMetadataManageService = inject(BookMetadataManageService);
   loadingService = inject(LoadingService);
+  private readonly bookBrowse = inject(BookBrowseService);
   private readonly t = inject(TranslocoService);
 
   getMetadataMenuItems(
@@ -328,28 +330,36 @@ export class BookMenuService {
              rejectLabel: this.t.translate('common.no'),
              accept: () => {
                const loader = this.loadingService.show(this.t.translate('book.menuService.loading.removingFromShelves', {count}));
-               const books = this.bookService.getBooksByIdsFromState(Array.from(selectedBooks));
-               const allShelfIds = new Set<number>();
-               books.forEach(b => b.shelves?.forEach(s => {
-                 if (s.id) allShelfIds.add(s.id);
-               }));
+               // Selected books on pages that weren't loaded come from the server.
+               this.bookBrowse.booksByIds(Array.from(selectedBooks)).subscribe({
+                 next: books => {
+                   const allShelfIds = new Set<number>();
+                   books.forEach(b => b.shelves?.forEach(s => {
+                     if (s.id) allShelfIds.add(s.id);
+                   }));
 
-               if (allShelfIds.size === 0) {
-                 this.loadingService.hide(loader);
-                 this.messageService.add({ severity: 'info', summary: this.t.translate('common.info'), detail: this.t.translate('book.menuService.toast.noBooksOnShelvesDetail') });
-                 return;
-               }
-
-               this.bookService.updateBookShelves(selectedBooks, new Set(), allShelfIds)
-                 .pipe(finalize(() => this.loadingService.hide(loader)))
-                 .subscribe({
-                   next: () => {
-                     this.messageService.add({severity: 'success', summary: this.t.translate('common.success'), detail: this.t.translate('book.menuService.toast.unshelveSuccessDetail')});
-                   },
-                   error: () => {
-                     this.messageService.add({severity: 'error', summary: this.t.translate('common.error'), detail: this.t.translate('book.menuService.toast.unshelveFailedDetail')});
+                   if (allShelfIds.size === 0) {
+                     this.loadingService.hide(loader);
+                     this.messageService.add({ severity: 'info', summary: this.t.translate('common.info'), detail: this.t.translate('book.menuService.toast.noBooksOnShelvesDetail') });
+                     return;
                    }
-                 });
+
+                   this.bookService.updateBookShelves(selectedBooks, new Set(), allShelfIds)
+                     .pipe(finalize(() => this.loadingService.hide(loader)))
+                     .subscribe({
+                       next: () => {
+                         this.messageService.add({severity: 'success', summary: this.t.translate('common.success'), detail: this.t.translate('book.menuService.toast.unshelveSuccessDetail')});
+                       },
+                       error: () => {
+                         this.messageService.add({severity: 'error', summary: this.t.translate('common.error'), detail: this.t.translate('book.menuService.toast.unshelveFailedDetail')});
+                       }
+                     });
+                 },
+                 error: () => {
+                   this.loadingService.hide(loader);
+                   this.messageService.add({severity: 'error', summary: this.t.translate('common.error'), detail: this.t.translate('book.menuService.toast.unshelveFailedDetail')});
+                 }
+               });
              }
            });
          }

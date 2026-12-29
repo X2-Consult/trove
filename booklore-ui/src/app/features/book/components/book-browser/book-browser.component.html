@@ -23,14 +23,14 @@
             </p>
             @if (seriesCollapseFilter.isSeriesCollapsed && (bookState$ | async)?.books; as books) {
               <p class="series-collapsed-info">
-                {{ t('labels.seriesCollapsedInfo', { count: books.length, itemWord: books.length === 1 ? t('labels.item') : t('labels.items') }) }}
+                {{ t('labels.seriesCollapsedInfo', { count: totalFor(books), itemWord: totalFor(books) === 1 ? t('labels.item') : t('labels.items') }) }}
               </p>
             }
           </div>
 
           @if (userService.userState$ | async; as userState) {
             @if (entityType !== EntityType.ALL_BOOKS && entityType !== EntityType.UNSHELVED &&
-            (userState.user!.permissions.admin || userState.user!.permissions.canManageLibrary)) {
+            (userState.user?.permissions?.admin || userState.user?.permissions?.canManageLibrary)) {
               <div class="entity-menu-wrapper">
                 <p-button
                   icon="pi pi-ellipsis-v"
@@ -300,40 +300,45 @@
                 (selectedBooksChange)="onSelectedBooksChange($event)"
                 [sortOption]="this.bookSorter.selectedSort!"
                 [visibleColumns]="visibleColumns"
+                (nearEnd)="onTableNearEnd()"
               ></app-book-table>
               @if (paging.isPaged()) {
-                <app-book-pager [totalRecords]="books.length" [page]="pageFor(books)" (pageChange)="onPageChange($event)"></app-book-pager>
+                <app-book-pager [totalRecords]="totalFor(books)" [page]="pageFor(books)" (pageChange)="onPageChange($event)"></app-book-pager>
               }
             }
             @if (currentViewMode === 'grid' && paging.isPaged()) {
-              <div class="paged-books">
-                <div
-                  class="grid"
-                  [ngStyle]="{'grid-template-columns': 'repeat(auto-fill, minmax(' + gridColumnMinWidth + ', 1fr))'}">
-                  @for (book of visibleBooks(books); track book.id) {
-                    <div
-                      class="virtual-scroller-item"
-                      [ngStyle]="{width: currentCardSize.width + 'px', height: getCardHeight(book) + 'px'}">
-                      <app-book-card
-                        [index]="books.indexOf(book)"
-                        [book]="book"
-                        [isCheckboxEnabled]="true"
-                        [seriesViewEnabled]="seriesViewEnabled"
-                        [onBookSelect]="handleBookSelect.bind(this)"
-                        [isSeriesCollapsed]="seriesCollapseFilter.isSeriesCollapsed"
-                        (checkboxClick)="onCheckboxClicked($event)"
-                        [isSelected]="selectedBooks.has(book.id)"
-                        [useSquareCovers]="isAudiobookOnlyLibrary"
-                        [overlayPreferenceService]="bookCardOverlayPreferenceService">
-                      </app-book-card>
-                    </div>
-                  }
-                </div>
-                <app-book-pager [totalRecords]="books.length" [page]="pageFor(books)" (pageChange)="onPageChange($event)"></app-book-pager>
+              <div class="paged-books" #pagedBooks>
+                <!-- Only the cards near the screen exist, so a page of 1,000 opens as quickly as one of 100. -->
+                <virtual-scroller class="paged-scroller" #pageScroll [items]="gridPage(books)" [parentScroll]="pagedBooks">
+                  <div
+                    class="grid"
+                    #container
+                    [ngStyle]="{'grid-template-columns': 'repeat(auto-fill, minmax(' + gridColumnMinWidth + ', 1fr))'}">
+                    @for (book of pageScroll.viewPortItems; track book.id) {
+                      <div
+                        class="virtual-scroller-item"
+                        [ngStyle]="{width: currentCardSize.width + 'px', height: getCardHeight(book) + 'px'}">
+                        <app-book-card
+                          [index]="books.indexOf(book)"
+                          [book]="book"
+                          [isCheckboxEnabled]="true"
+                          [seriesViewEnabled]="seriesViewEnabled"
+                          [onBookSelect]="handleBookSelect.bind(this)"
+                          [isSeriesCollapsed]="seriesCollapseFilter.isSeriesCollapsed"
+                          (checkboxClick)="onCheckboxClicked($event)"
+                          [isSelected]="selectedBooks.has(book.id)"
+                          [useSquareCovers]="isAudiobookOnlyLibrary"
+                          [overlayPreferenceService]="bookCardOverlayPreferenceService">
+                        </app-book-card>
+                      </div>
+                    }
+                  </div>
+                </virtual-scroller>
+                <app-book-pager [totalRecords]="totalFor(books)" [page]="pageFor(books)" (pageChange)="onPageChange($event)"></app-book-pager>
               </div>
             }
             @if (currentViewMode === 'grid' && !paging.isPaged()) {
-              <virtual-scroller class="virtual-scroller" #scroll [items]="books">
+              <virtual-scroller class="virtual-scroller" #scroll [items]="books" (vsEnd)="onScrollEnd($event)">
                 <div
                   class="grid"
                   #container
@@ -358,6 +363,11 @@
                   }
                 </div>
               </virtual-scroller>
+            }
+            @if (loadingMore) {
+              <div class="loading-more" role="status" [attr.aria-label]="t('labels.loadingMore')">
+                <p-progressSpinner styleClass="loading-more-spinner" strokeWidth="6"></p-progressSpinner>
+              </div>
             }
           }
           @if (userService.userState$ | async; as userState) {
@@ -402,7 +412,7 @@
                             tooltipPosition="top">
                           </p-button>
                         }
-                        @if (userState.user!.permissions.canBulkLockUnlockMetadata) {
+                        @if (userState.user?.permissions?.canBulkLockUnlockMetadata) {
                           <p-button
                             outlined="true"
                             icon="pi pi-lock"
@@ -412,7 +422,7 @@
                             tooltipPosition="top">
                           </p-button>
                         }
-                        @if (userState.user!.permissions.canMoveOrganizeFiles && (appSettingsService.appSettings$ | async)?.diskType === 'LOCAL') {
+                        @if (userState.user?.permissions?.canMoveOrganizeFiles && (appSettingsService.appSettings$ | async)?.diskType === 'LOCAL') {
                           <p-button
                             outlined="true"
                             icon="pi pi-arrows-h"
@@ -422,7 +432,7 @@
                             tooltipPosition="top">
                           </p-button>
                         }
-                        @if (userState.user!.permissions.canManageLibrary || userState.user!.permissions.admin) {
+                        @if (userState.user?.permissions?.canManageLibrary || userState.user?.permissions?.admin) {
                           <p-button
                             outlined="true"
                             icon="pi pi-link"
@@ -500,6 +510,7 @@
       [entity$]="entity$"
       [entityType$]="entityType$"
       [resetFilter$]="resetFilterSubject"
+      [browseRequest$]="browseRequest$"
       (filterSelected)="onFilterSelected($event)"
       (filterModeChanged)="onFilterModeChanged($event)">
     </app-book-filter>

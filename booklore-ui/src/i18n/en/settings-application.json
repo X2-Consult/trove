@@ -24,7 +24,9 @@
     "autoBookSearch": "Auto Book Search",
     "autoBookSearchDesc": "Automatically attempts metadata matching when the book information panel is opened.",
     "similarBook": "Similar Book Recommendation",
-    "similarBookDesc": "Enables or disables similar book recommendations based on your library."
+    "similarBookDesc": "Enables or disables similar book recommendations based on your library.",
+    "libraryPaging": "Load the Library a Page at a Time",
+    "libraryPagingDesc": "Book lists, filters, the sidebar counts and search ask the server for one page of books at a time, so large libraries open quickly. Turn it off to load the whole library into the browser as before. Everyone sees the change when they next load the page."
   },
   "fileManagement": {
     "sectionTitle": "File Management",

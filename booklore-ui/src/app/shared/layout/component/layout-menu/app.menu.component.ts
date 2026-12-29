@@ -4,8 +4,8 @@ import {AsyncPipe} from '@angular/common';
 import {MenuModule} from 'primeng/menu';
 import {LibraryService} from '../../../../features/book/service/library.service';
 import {LibraryHealthService} from '../../../../features/book/service/library-health.service';
-import {combineLatest, Observable, of} from 'rxjs';
-import {filter, map} from 'rxjs/operators';
+import {combineLatest, Observable} from 'rxjs';
+import {filter, map, switchMap} from 'rxjs/operators';
 import {ShelfService} from '../../../../features/book/service/shelf.service';
 import {BookService} from '../../../../features/book/service/book.service';
 import {LibraryShelfMenuService} from '../../../../features/book/service/library-shelf-menu.service';
@@ -22,6 +22,8 @@ import {Slider} from 'primeng/slider';
 import {FormsModule} from '@angular/forms';
 import {Popover} from 'primeng/popover';
 import {LocalStorageService} from '../../../service/local-storage.service';
+import {LibraryPagingService} from '../../../../features/book/service/library-paging.service';
+import {BookCountsService} from '../../../../features/book/service/book-counts.service';
 
 @Component({
   selector: 'app-menu',
@@ -52,6 +54,8 @@ export class AppMenuComponent implements OnInit {
   private authorService = inject(AuthorService);
   private t = inject(TranslocoService);
   private localStorageService = inject(LocalStorageService);
+  private libraryPaging = inject(LibraryPagingService);
+  private bookCounts = inject(BookCountsService);
 
   librarySortField: 'name' | 'id' = 'name';
   librarySortOrder: 'asc' | 'desc' = 'desc';
@@ -89,8 +93,8 @@ export class AppMenuComponent implements OnInit {
         this.initMenus();
       });
 
-    this.homeMenu$ = combineLatest([this.bookService.bookState$, this.t.langChanges$]).pipe(
-      map(([bookState]) => [
+    this.homeMenu$ = this.t.langChanges$.pipe(
+      map(() => [
         {
           label: this.t.translate('layout.menu.home'),
           items: [
@@ -104,14 +108,18 @@ export class AppMenuComponent implements OnInit {
               type: 'All Books',
               icon: 'pi pi-fw pi-book',
               routerLink: ['/all-books'],
-              bookCount$: of(bookState.books ? bookState.books.length : 0),
+              bookCount$: this.menuCount(
+                this.bookCounts.allBooks$,
+                () => this.bookService.bookState$.pipe(map(state => state.books ? state.books.length : 0))),
             },
             {
               label: this.t.translate('layout.menu.series'),
               type: 'Series',
               icon: 'pi pi-fw pi-objects-column',
               routerLink: ['/series'],
-              bookCount$: this.seriesDataService.allSeries$.pipe(map(series => series.length)),
+              bookCount$: this.menuCount(
+                this.bookCounts.series$,
+                () => this.seriesDataService.allSeries$.pipe(map(series => series.length))),
             },
             {
               label: this.t.translate('layout.menu.authors'),
@@ -157,7 +165,9 @@ export class AppMenuComponent implements OnInit {
               icon: library.icon || undefined,
               iconType: (library.iconType || undefined) as 'PRIME_NG' | 'CUSTOM_SVG' | undefined,
               routerLink: [`/library/${library.id}/books`],
-              bookCount$: this.libraryService.getBookCount(library.id ?? 0),
+              bookCount$: this.menuCount(
+                this.bookCounts.library$(library.id ?? 0),
+                () => this.libraryService.getBookCount(library.id ?? 0)),
               unhealthy$: this.libraryHealthService.isUnhealthy$(library.id ?? 0),
             })),
           },
@@ -182,7 +192,9 @@ export class AppMenuComponent implements OnInit {
               iconType: (shelf.iconType || undefined) as 'PRIME_NG' | 'CUSTOM_SVG' | undefined,
               menu: this.libraryShelfMenuService.initializeMagicShelfMenuItems(shelf),
               routerLink: [`/magic-shelf/${shelf.id}/books`],
-              bookCount$: this.magicShelfService.getBookCount(shelf.id ?? 0),
+              bookCount$: this.menuCount(
+                this.bookCounts.magicShelf$(shelf.id ?? 0),
+                () => this.magicShelfService.getBookCount(shelf.id ?? 0)),
             })),
           },
         ];
@@ -207,7 +219,7 @@ export class AppMenuComponent implements OnInit {
           icon: shelf.icon || undefined,
           iconType: (shelf.iconType || undefined) as 'PRIME_NG' | 'CUSTOM_SVG' | undefined,
           routerLink: [`/shelf/${shelf.id}/books`],
-          bookCount$: this.shelfService.getBookCount(shelf.id ?? 0),
+          bookCount$: this.shelfCount(shelf.id ?? 0, shelf.bookCount),
         }));
 
         const unshelvedItem = {
@@ -216,7 +228,7 @@ export class AppMenuComponent implements OnInit {
           icon: 'pi pi-inbox',
           iconType: 'PRIME_NG' as 'PRIME_NG' | 'CUSTOM_SVG',
           routerLink: ['/unshelved-books'],
-          bookCount$: this.shelfService.getUnshelvedBookCount?.() ?? of(0),
+          bookCount$: this.menuCount(this.bookCounts.unshelved$, () => this.shelfService.getUnshelvedBookCount()),
         };
 
         const items: MenuItem[] = [unshelvedItem];
@@ -227,7 +239,7 @@ export class AppMenuComponent implements OnInit {
             icon: koboShelf.icon || undefined,
             iconType: (koboShelf.iconType || undefined) as 'PRIME_NG' | 'CUSTOM_SVG' | undefined,
             routerLink: [`/shelf/${koboShelf.id}/books`],
-            bookCount$: this.shelfService.getBookCount(koboShelf.id ?? 0),
+            bookCount$: this.shelfCount(koboShelf.id ?? 0, koboShelf.bookCount),
           });
         }
         items.push(...shelfItems);
@@ -243,6 +255,21 @@ export class AppMenuComponent implements OnInit {
         ];
       })
     );
+  }
+
+  /**
+   * A count from the server when the library is paged, or worked out from the whole library when
+   * it isn't; the full list is only loaded in the second case.
+   */
+  private menuCount(paged$: Observable<number>, full: () => Observable<number>): Observable<number> {
+    return this.libraryPaging.enabled$.pipe(switchMap(paged => paged ? paged$ : full()));
+  }
+
+  /** The server counts the user's own shelves; a shelf shared by someone else comes with its count. */
+  private shelfCount(shelfId: number, sharedCount: number | null | undefined): Observable<number> {
+    return this.menuCount(
+      this.bookCounts.shelf$(shelfId).pipe(map(count => count ?? sharedCount ?? 0)),
+      () => this.shelfService.getBookCount(shelfId));
   }
 
   openChangelogDialog() {

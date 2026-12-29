@@ -543,3 +543,35 @@
   box-sizing: border-box;
   overflow-y: auto;
 }
+
+// The pages-mode grid's virtual scroller, which scrolls with .paged-books rather than on its own. The
+// space between rows is each card's bottom margin rather than the grid's row gap: the scroller measures
+// a row as its first card with margins, and a gap it doesn't see would leave the last rows running into
+// the pager.
+.paged-scroller {
+  display: block;
+  width: 100%;
+
+  .grid {
+    row-gap: 0;
+  }
+
+  .virtual-scroller-item {
+    margin-bottom: 1.3rem;
+  }
+}
+
+// Paged library, scroll mode: the next page is on its way.
+.loading-more {
+  position: fixed;
+  bottom: 1.25rem;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 5;
+  pointer-events: none;
+
+  ::ng-deep .loading-more-spinner {
+    width: 2rem;
+    height: 2rem;
+  }
+}

@@ -1,9 +1,12 @@
 import {inject, Injectable, signal} from '@angular/core';
+import {Observable} from 'rxjs';
 import {filter} from 'rxjs/operators';
+import {toObservable} from '@angular/core/rxjs-interop';
 import {BrowsePagination, UserService} from '../../features/settings/user-management/user.service';
 
-export const PAGE_SIZE_OPTIONS = [24, 48, 96, 192];
-const DEFAULT_PAGE_SIZE = 48;
+// The server sends at most 1000 books a page.
+export const PAGE_SIZE_OPTIONS = [100, 250, 500, 1000];
+const DEFAULT_PAGE_SIZE = 100;
 
 /**
  * The user's choice between one continuous scrolling list of books (the default) and numbered
@@ -13,6 +16,8 @@ const DEFAULT_PAGE_SIZE = 48;
 export class BrowsePaginationService {
   private readonly userService = inject(UserService);
   private readonly setting = signal<BrowsePagination>({mode: 'scroll', pageSize: DEFAULT_PAGE_SIZE});
+  /** The mode and page size, now and on each change. */
+  readonly setting$: Observable<BrowsePagination> = toObservable(this.setting);
 
   constructor() {
     this.userService.userState$.pipe(filter(state => !!state?.user)).subscribe(state => {

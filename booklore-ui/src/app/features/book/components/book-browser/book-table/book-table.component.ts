@@ -41,6 +41,16 @@ export class BookTableComponent implements OnInit, OnDestroy, OnChanges {
   selectedBookIds = new Set<number>();
 
   @Output() selectedBooksChange = new EventEmitter<Set<number>>();
+  /** Scrolled close to the last row, so a paged library can load the next page. */
+  @Output() nearEnd = new EventEmitter<void>();
+
+  readonly scrollOptions = {
+    onScrollIndexChange: (event: {first: number; last: number}) => {
+      if (this.books.length > 0 && event.last >= this.books.length - 20) {
+        this.nearEnd.emit();
+      }
+    }
+  };
   @Input() books: Book[] = [];
   @Input() sortOption: SortOption | null = null;
   @Input() visibleColumns: { field: string; header: string }[] = [];
@@ -123,6 +133,12 @@ export class BookTableComponent implements OnInit, OnDestroy, OnChanges {
     this.selectedBookIds = new Set(this.books.map(book => book.id));
     this.selectedBooks = [...this.books];
     this.selectedBooksChange.emit(this.selectedBookIds);
+  }
+
+  /** Show these as selected (some may be on other pages) without reporting it back. */
+  markSelected(bookIds: Set<number>): void {
+    this.selectedBookIds = new Set(bookIds);
+    this.selectedBooks = this.books.filter(book => bookIds.has(book.id));
   }
 
   clearSelectedBooks(): void {

@@ -48,6 +48,8 @@ export interface Book extends FileInfo {
   koboProgress?: KoboProgress;
   seriesCount?: number | null;
   seriesBooks?: Book[] | null;
+  /** With series collapse on the server: the ids of the series' books this book stands for. */
+  seriesBookIds?: number[] | null;
   metadataMatchScore?: number | null;
   personalRating?: number | null;
   readStatus?: ReadStatus;

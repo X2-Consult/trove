@@ -68,6 +68,15 @@ export class FilterLabelHelper {
       case 'booktype':
         return BOOK_FORMAT_LABELS[String(value)] ?? String(value);
 
+      case 'publisheddate': {
+        // A range of years: "2001..2010" is 2001–2010; an open end ("*") is "or later" or "or earlier".
+        const [from, to] = String(value).split('..').map(part => part.trim());
+        if (to === undefined) return String(value);
+        if (from === '*' || from === '') return `≤ ${to}`;
+        if (to === '*' || to === '') return `≥ ${from}`;
+        return `${from}–${to}`;
+      }
+
       default:
         return String(value);
     }

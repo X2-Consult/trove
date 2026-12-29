@@ -7,8 +7,8 @@ import {ConfirmationService, MenuItem, MessageService} from 'primeng/api';
 import {PageTitleService} from '../../../../shared/service/page-title.service';
 import {BookService} from '../../service/book.service';
 import {BookMetadataManageService} from '../../service/book-metadata-manage.service';
-import {debounceTime, filter, map, switchMap, takeUntil} from 'rxjs/operators';
-import {BehaviorSubject, combineLatest, finalize, Observable, of, Subject, Subscription} from 'rxjs';
+import {debounceTime, distinctUntilChanged, filter, map, switchMap, takeUntil} from 'rxjs/operators';
+import {BehaviorSubject, combineLatest, finalize, Observable, of, Subject, Subscription, timer} from 'rxjs';
 import {DynamicDialogRef} from 'primeng/dynamicdialog';
 import {Library} from '../../model/library.model';
 import {Shelf} from '../../model/shelf.model';
@@ -62,6 +62,12 @@ import {AppSettingsService} from '../../../../shared/service/app-settings.servic
 import {MultiSortPopoverComponent} from './sorting/multi-sort-popover/multi-sort-popover.component';
 import {SortService} from '../../service/sort.service';
 import {TranslocoDirective, TranslocoService} from '@jsverse/transloco';
+import {IPageInfo} from '@iharbeck/ngx-virtual-scroller';
+import {LibraryPagingService} from '../../service/library-paging.service';
+import {BookBrowseService} from '../../service/book-browse.service';
+import {BrowseView, buildBrowseRequest} from '../../service/browse-request';
+import {BrowseRequest} from '../../model/browse.model';
+import {PagedBookList} from './paged-book-list.service';
 
 export enum EntityType {
   LIBRARY = 'Library',
@@ -81,7 +87,7 @@ export enum EntityType {
     BookTableComponent, BookFilterComponent, Tooltip, NgClass, NgStyle, Popover,
     Checkbox, Slider, Divider, MultiSelect, TieredMenu, BadgeModule, MultiSortPopoverComponent, TranslocoDirective
   ],
-  providers: [SeriesCollapseFilter],
+  providers: [SeriesCollapseFilter, PagedBookList],
   animations: [
     trigger('slideInOut', [
       transition(':enter', [
@@ -132,6 +138,23 @@ export class BookBrowserComponent implements OnInit, AfterViewInit, OnDestroy {
   private localStorageService = inject(LocalStorageService);
   private scrollService = inject(BookBrowserScrollService);
   private readonly t = inject(TranslocoService);
+  private readonly libraryPaging = inject(LibraryPagingService);
+  private readonly bookBrowse = inject(BookBrowseService);
+  protected readonly pagedList = inject(PagedBookList);
+
+  /**
+   * The library is paged on the server (the library_paging setting): the books shown, their
+   * filters, sort and search come from the server a page at a time. Otherwise the whole library
+   * is loaded and everything is done here, as before.
+   */
+  serverPaged = false;
+  private readonly page$ = new BehaviorSubject<number>(0);
+  private readonly sortCriteria$ = new BehaviorSubject<SortOption[] | null>(null);
+  /** Paged: the request for the books shown, which the filter sidebar narrows its values by. */
+  readonly browseRequest$ = new BehaviorSubject<BrowseRequest | null>(null);
+  private serverPagingSubscription: Subscription | undefined;
+  /** Books were added or removed while some were selected; reload once the selection is cleared. */
+  private refreshWhenDeselected = false;
 
   bookState$: Observable<BookState> | undefined;
   entity$: Observable<Library | Shelf | MagicShelf | null> | undefined;
@@ -422,8 +445,14 @@ export class BookBrowserComponent implements OnInit, AfterViewInit, OnDestroy {
     combineLatest([
       this.entityRouteInfo$,
       this.activatedRoute.queryParamMap,
-      this.userService.userState$.pipe(filter(u => !!u?.user && u.loaded))
-    ]).subscribe(([entityInfo, queryParamMap, user]) => {
+      this.userService.userState$.pipe(filter(u => !!u?.user && u.loaded)),
+      this.libraryPaging.enabled$
+    ]).subscribe(([entityInfo, queryParamMap, user, serverPaged]) => {
+      if (serverPaged !== this.serverPaged) {
+        this.serverPaged = serverPaged;
+        // Switching between paged and whole-library loading: build the list again.
+        this.lastAppliedSortCriteria = [];
+      }
       const listKey = JSON.stringify([entityInfo.entityType, entityInfo.entityId, queryParamMap.get('filter'),
         queryParamMap.get('fmode'), queryParamMap.get('sort'), queryParamMap.get('direction')]);
       const listChanged = this.listKey !== null && listKey !== this.listKey;
@@ -432,6 +461,7 @@ export class BookBrowserComponent implements OnInit, AfterViewInit, OnDestroy {
         this.onPageChange(0);
       } else {
         this.currentPage = Math.max(0, (Number(queryParamMap.get('page')) || 1) - 1);
+        this.page$.next(this.currentPage);
       }
       const parseResult = this.queryParamsService.parseQueryParams(
         queryParamMap,
@@ -526,6 +556,10 @@ export class BookBrowserComponent implements OnInit, AfterViewInit, OnDestroy {
       .pipe(takeUntil(this.destroy$))
       .subscribe(selectedBooks => {
         this.selectedCount = selectedBooks.size;
+        if (selectedBooks.size === 0 && this.refreshWhenDeselected) {
+          this.refreshWhenDeselected = false;
+          this.refreshServerList();
+        }
         this.cdr.detectChanges();
       });
   }
@@ -583,11 +617,37 @@ export class BookBrowserComponent implements OnInit, AfterViewInit, OnDestroy {
   }
 
   selectAllBooks(): void {
+    if (this.serverPaged) {
+      this.selectAllMatchingBooks();
+      return;
+    }
     this.bookSelectionService.selectAll();
     if (this.bookTableComponent) {
       this.bookTableComponent.selectAllBooks();
     }
     this.moreActionsMenuItems = this.bookMenuService.getMoreActionsMenu(this.selectedBooks, this.user());
+  }
+
+  /** Paged: every book that matches, on every page, not only those loaded. */
+  private selectAllMatchingBooks(): void {
+    const request = this.pagedList.currentQuery?.request;
+    if (!request) return;
+    const loader = this.loadingService.show(this.t.translate('book.browser.loading.selectingAll'));
+    this.bookBrowse.ids(request)
+      .pipe(finalize(() => this.loadingService.hide(loader)))
+      .subscribe({
+        next: ids => {
+          const selected = new Set(ids);
+          this.bookSelectionService.setSelectedBooks(selected);
+          this.bookTableComponent?.markSelected(selected);
+          this.moreActionsMenuItems = this.bookMenuService.getMoreActionsMenu(this.selectedBooks, this.user());
+        },
+        error: () => this.messageService.add({
+          severity: 'error',
+          summary: this.t.translate('common.error'),
+          detail: this.t.translate('book.browser.toast.selectAllFailedDetail')
+        })
+      });
   }
 
   deselectAllBooks(): void {
@@ -607,6 +667,7 @@ export class BookBrowserComponent implements OnInit, AfterViewInit, OnDestroy {
         .pipe(finalize(() => this.loadingService.hide(loader)))
         .subscribe(() => {
           this.bookSelectionService.deselectAll();
+          this.refreshServerList();
         });
     });
   }
@@ -626,6 +687,11 @@ export class BookBrowserComponent implements OnInit, AfterViewInit, OnDestroy {
   }
 
   applySortCriteria(sortCriteria: SortOption[]): void {
+    if (this.serverPaged) {
+      this.showServerPages(sortCriteria);
+      return;
+    }
+    this.stopServerPaging();
     // Use first criterion for API call (backend doesn't support multi-sort)
     const primarySort = sortCriteria[0] ?? {field: 'addedOn', direction: 'DESCENDING', label: 'Added On'};
 
@@ -664,6 +730,128 @@ export class BookBrowserComponent implements OnInit, AfterViewInit, OnDestroy {
         this.bookSelectionService.setCurrentBooks(books);
         this.bookNavigationService.setAvailableBookIds(books.map(book => book.id));
       });
+  }
+
+  /**
+   * Paged: the view, filters, filter mode, search, sort, series collapse, page and page size make
+   * one request to the server; any of them changing asks for the books again.
+   */
+  private showServerPages(sortCriteria: SortOption[]): void {
+    this.sortCriteria$.next(sortCriteria);
+    if (this.serverPagingSubscription) return;
+
+    // Like the in-browser search: two letters or more, once typing pauses.
+    const search$ = this.searchTerm$.pipe(
+      map(term => {
+        const trimmed = (term ?? '').trim();
+        return trimmed.length >= 2 ? trimmed : '';
+      }),
+      distinctUntilChanged(),
+      switchMap(term => term ? timer(400).pipe(map(() => term)) : of(term))
+    );
+
+    this.serverPagingSubscription = combineLatest([
+      this.entityRouteInfo$,
+      this.selectedFilter,
+      this.selectedFilterMode,
+      search$,
+      this.sortCriteria$.pipe(filter((criteria): criteria is SortOption[] => criteria !== null)),
+      this.seriesCollapseFilter.seriesCollapse$,
+      this.page$,
+      this.paging.setting$,
+      this.activatedRoute.queryParamMap
+    ]).pipe(
+      // Several of these change together (a new filter goes back to page 1): ask once.
+      debounceTime(0),
+      takeUntil(this.destroy$)
+    ).subscribe(([entityInfo, filters, filterMode, search, sort, collapsed, page, setting, queryParamMap]) => {
+      const forceExpand = this.filterOrchestrationService.shouldForceExpandSeries(queryParamMap);
+      const request = buildBrowseRequest({
+        view: this.browseView(entityInfo),
+        filters,
+        filterMode,
+        search,
+        sort,
+        collapseSeries: collapsed && !forceExpand
+      });
+      this.browseRequest$.next(request);
+      this.pagedList.show({request, page, size: setting.pageSize, scroll: setting.mode !== 'pages'});
+    });
+
+    // Books added or removed elsewhere: show the list as it is now, unless that would lose track
+    // of what's selected; then say so, and refresh once the selection is cleared.
+    this.serverPagingSubscription.add(this.pagedList.booksChanged$.pipe(takeUntil(this.destroy$)).subscribe(() => {
+      if (this.selectedCount === 0) {
+        this.refreshServerList();
+      } else if (!this.refreshWhenDeselected) {
+        this.refreshWhenDeselected = true;
+        this.messageService.add({
+          severity: 'info',
+          summary: this.t.translate('book.browser.toast.libraryChangedSummary'),
+          detail: this.t.translate('book.browser.toast.libraryChangedDetail'),
+          life: 6000
+        });
+      }
+    }));
+
+    this.bookState$ = this.pagedList.state$;
+    this.bookStateSubscription?.unsubscribe();
+    this.bookStateSubscription = this.pagedList.state$
+      .pipe(filter(state => state.loaded && !state.error), takeUntil(this.destroy$))
+      .subscribe(state => {
+        const books = state.books ?? [];
+        this.bookSelectionService.setCurrentBooks(books);
+        this.bookNavigationService.setAvailableBookIds(books.map(book => book.id));
+        // Past the last page (books were removed, or an old link): go to the last page there is.
+        if (this.paging.isPaged() && books.length === 0 && state.total > 0 && this.currentPage > 0) {
+          this.onPageChange(Math.max(0, Math.ceil(state.total / this.paging.pageSize()) - 1));
+        }
+      });
+  }
+
+  private stopServerPaging(): void {
+    this.serverPagingSubscription?.unsubscribe();
+    this.serverPagingSubscription = undefined;
+  }
+
+  private browseView(info: EntityInfo): BrowseView {
+    switch (info.entityType) {
+      case EntityType.LIBRARY:
+        return {kind: 'library', id: info.entityId};
+      case EntityType.SHELF:
+        return {kind: 'shelf', id: info.entityId};
+      case EntityType.MAGIC_SHELF:
+        return {kind: 'magicShelf', id: info.entityId};
+      case EntityType.UNSHELVED:
+        return {kind: 'unshelved'};
+      default:
+        return {kind: 'all'};
+    }
+  }
+
+  /** Paged: load the books shown again, after an action here added, moved or removed some. */
+  private refreshServerList(): void {
+    if (this.serverPaged) {
+      this.pagedList.refresh();
+    }
+  }
+
+  /** Scroll mode: near the end of what's loaded, load the next page. */
+  onScrollEnd(event: IPageInfo): void {
+    const loaded = this.pagedList.current.books?.length ?? 0;
+    if (this.serverPaged && event.endIndex >= loaded - 24) {
+      this.pagedList.loadMore();
+    }
+  }
+
+  onTableNearEnd(): void {
+    if (this.serverPaged) {
+      this.pagedList.loadMore();
+    }
+  }
+
+  get loadingMore(): boolean {
+    return this.serverPaged && this.pagedList.current.loadingMore;
   }
 
   private applyClientSideMultiSort(bookState: BookState, sortCriteria: SortOption[]): BookState {
@@ -798,13 +986,36 @@ export class BookBrowserComponent implements OnInit, AfterViewInit, OnDestroy {
     this.clearSearch();
   }
 
-  /** The books on the current page in Pages mode, otherwise all of them. */
+  /** The books on the current page in Pages mode, otherwise all of them. Paged, the server sent just those. */
   visibleBooks(books: Book[]): Book[] {
-    return this.paging.slice(books, this.currentPage);
+    return this.serverPaged ? books : this.paging.slice(books, this.currentPage);
+  }
+
+  private gridPageCache: {books: Book[]; page: number; size: number; serverPaged: boolean; result: Book[]} | null = null;
+
+  /**
+   * The current page's books for the pages-mode grid. The same array until the books, page or page size
+   * change, since its virtual scroller starts over whenever it's given a new one.
+   */
+  gridPage(books: Book[]): Book[] {
+    const size = this.paging.pageSize();
+    const cached = this.gridPageCache;
+    if (cached && cached.books === books && cached.page === this.currentPage && cached.size === size
+      && cached.serverPaged === this.serverPaged) {
+      return cached.result;
+    }
+    const result = this.visibleBooks(books);
+    this.gridPageCache = {books, page: this.currentPage, size, serverPaged: this.serverPaged, result};
+    return result;
   }
 
   pageFor(books: Book[]): number {
-    return this.paging.clampPage(this.currentPage, books.length);
+    return this.serverPaged ? this.currentPage : this.paging.clampPage(this.currentPage, books.length);
+  }
+
+  /** How many books (or collapsed series) match, on every page. */
+  totalFor(books: Book[]): number {
+    return this.serverPaged ? this.pagedList.current.total : books.length;
   }
 
   onPageChange(page: number): void {
@@ -812,6 +1023,7 @@ export class BookBrowserComponent implements OnInit, AfterViewInit, OnDestroy {
       return;
     }
     this.currentPage = page;
+    this.page$.next(page);
     this.router.navigate([], {
       relativeTo: this.activatedRoute,
       queryParams: {page: page > 0 ? page + 1 : null},
@@ -842,6 +1054,7 @@ export class BookBrowserComponent implements OnInit, AfterViewInit, OnDestroy {
         next: () => {
           this.messageService.add({severity: 'info', summary: this.t.translate('common.success'), detail: this.t.translate('book.browser.toast.unshelveSuccessDetail')});
           this.bookSelectionService.deselectAll();
+          this.refreshServerList();
         },
         error: () => {
           this.messageService.add({severity: 'error', summary: this.t.translate('common.error'), detail: this.t.translate('book.browser.toast.unshelveFailedDetail')});
@@ -853,8 +1066,9 @@ export class BookBrowserComponent implements OnInit, AfterViewInit, OnDestroy {
     this.dynamicDialogRef = this.dialogHelperService.openShelfAssignerDialog(null, this.selectedBooks);
     if (this.dynamicDialogRef) {
       this.dynamicDialogRef.onClose.subscribe(result => {
-        if (result.assigned) {
+        if (result?.assigned) {
           this.bookSelectionService.deselectAll();
+          this.refreshServerList();
         }
       });
     }
@@ -984,12 +1198,11 @@ export class BookBrowserComponent implements OnInit, AfterViewInit, OnDestroy {
   }
 
   attachFilesToBook(): void {
-    const currentState = this.bookService.getCurrentBookState();
-    const selectedBookIds = Array.from(this.selectedBooks);
-    const sourceBooks = (currentState.books || []).filter(book =>
-      selectedBookIds.includes(book.id)
-    );
+    // Selected books on pages that weren't loaded come from the server.
+    this.bookBrowse.booksByIds(Array.from(this.selectedBooks)).subscribe(books => this.openFileAttacher(books));
+  }
 
+  private openFileAttacher(sourceBooks: Book[]): void {
     if (sourceBooks.length === 0) {
       this.messageService.add({
         severity: 'warn',
@@ -1030,6 +1243,8 @@ export class BookBrowserComponent implements OnInit, AfterViewInit, OnDestroy {
     );
 
     if (selectedBooks.length === 0) return false;
+    // Paged: some selected books may not be loaded yet; attaching checks them all once fetched.
+    if (selectedBooks.length < selectedBookIds.length) return true;
 
     const libraryIds = new Set(selectedBooks.map(b => b.libraryId));
     return libraryIds.size === 1;

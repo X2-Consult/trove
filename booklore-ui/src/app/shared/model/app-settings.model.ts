@@ -200,6 +200,8 @@ export interface OidcTestResult {
 export interface AppSettings {
   autoBookSearch: boolean;
   similarBookRecommendation: boolean;
+  /** The library is paged on the server; off, every screen loads the whole library as it used to. */
+  libraryPaging?: boolean;
   defaultMetadataRefreshOptions: MetadataRefreshOptions;
   libraryMetadataRefreshOptions: MetadataRefreshOptions[];
   uploadPattern: string;
@@ -256,6 +258,7 @@ export interface MetadataProviderSpecificFields {
 export enum AppSettingKey {
   QUICK_BOOK_MATCH = 'QUICK_BOOK_MATCH',
   AUTO_BOOK_SEARCH = 'AUTO_BOOK_SEARCH',
+  LIBRARY_PAGING = 'LIBRARY_PAGING',
   SIMILAR_BOOK_RECOMMENDATION = 'SIMILAR_BOOK_RECOMMENDATION',
   LIBRARY_METADATA_REFRESH_OPTIONS = 'LIBRARY_METADATA_REFRESH_OPTIONS',
   UPLOAD_FILE_PATTERN = 'UPLOAD_FILE_PATTERN',

@@ -27,11 +27,15 @@
       "noEligibleBooksSummary": "No Eligible Books",
       "noEligibleBooksDetail": "Selected books must be single-file books (no alternative formats).",
       "multipleLibrariesSummary": "Multiple Libraries",
-      "multipleLibrariesDetail": "All selected books must be from the same library."
+      "multipleLibrariesDetail": "All selected books must be from the same library.",
+      "selectAllFailedDetail": "Could not select every matching book. Please try again.",
+      "libraryChangedSummary": "Library changed",
+      "libraryChangedDetail": "Books were added or removed. The list will update when you clear your selection."
     },
     "loading": {
       "deleting": "Deleting {{ count }} book(s)...",
-      "unshelving": "Unshelving {{ count }} book(s)..."
+      "unshelving": "Unshelving {{ count }} book(s)...",
+      "selectingAll": "Selecting every matching book..."
     },
     "labels": {
       "allBooks": "All Books",
@@ -51,7 +55,8 @@
       "noBooks": "This collection has no books!",
       "failedLibrary": "Failed to load library's books!",
       "failedShelf": "Failed to load shelf's books!",
-      "activeFilters": "{{ count }} Active Filters"
+      "activeFilters": "{{ count }} Active Filters",
+      "loadingMore": "Loading more books"
     },
     "tooltip": {
       "clearFilters": "Clear applied filters",
@@ -608,7 +613,12 @@
       "letterer": "Letterer",
       "coverArtist": "Cover Artist",
       "editor": "Editor"
-    }
+    },
+    "searchValues": "Search values",
+    "yearFrom": "From",
+    "yearTo": "To",
+    "yearClear": "Clear the year range",
+    "showingFirst100Search": "Showing the first 100. Search to find the rest."
   },
   "shelfAssigner": {
     "title": "Assign Books to Shelves",

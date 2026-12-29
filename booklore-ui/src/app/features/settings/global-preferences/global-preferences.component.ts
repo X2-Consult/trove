@@ -36,7 +36,8 @@ export class GlobalPreferencesComponent implements OnInit {
 
   toggles = {
     autoBookSearch: false,
-    similarBookRecommendation: false
+    similarBookRecommendation: false,
+    libraryPaging: true
   };
 
   supportButtonAnimation = localStorage.getItem(SUPPORT_ANIMATION_KEY) !== 'false';
@@ -78,6 +79,7 @@ export class GlobalPreferencesComponent implements OnInit {
       }
       this.toggles.autoBookSearch = settings.autoBookSearch ?? false;
       this.toggles.similarBookRecommendation = settings.similarBookRecommendation ?? false;
+      this.toggles.libraryPaging = settings.libraryPaging ?? true;
     });
   }
 
@@ -85,7 +87,8 @@ export class GlobalPreferencesComponent implements OnInit {
     this.toggles[settingKey] = checked;
     const toggleKeyMap: Record<string, AppSettingKey> = {
       autoBookSearch: AppSettingKey.AUTO_BOOK_SEARCH,
-      similarBookRecommendation: AppSettingKey.SIMILAR_BOOK_RECOMMENDATION
+      similarBookRecommendation: AppSettingKey.SIMILAR_BOOK_RECOMMENDATION,
+      libraryPaging: AppSettingKey.LIBRARY_PAGING
     };
     const keyToSend = toggleKeyMap[settingKey];
     if (keyToSend) {

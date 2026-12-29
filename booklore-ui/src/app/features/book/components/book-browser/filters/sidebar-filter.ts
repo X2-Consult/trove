@@ -45,6 +45,16 @@ export function isMatchScoreInRange(score: number | undefined | null, rangeId: s
   return normalizedScore >= range.min && normalizedScore < range.max;
 }
 
+/** A year ("2001") or a range of years ("2001..2010", either end left open with "*"). */
+export function yearMatches(value: unknown, year: number): boolean {
+  const text = String(value ?? '').trim();
+  const separator = text.indexOf('..');
+  if (separator < 0) return Number(text) === year;
+  const from = text.substring(0, separator).trim();
+  const to = text.substring(separator + 2).trim();
+  return (from === '*' || from === '' || year >= Number(from)) && (to === '*' || to === '' || year <= Number(to));
+}
+
 export function doesBookMatchReadStatus(book: Book, selected: unknown[]): boolean {
   const status = book.readStatus ?? ReadStatus.UNSET;
   return selected.includes(status);
@@ -110,7 +120,7 @@ export function doesBookMatchFilter(
       const bookYear = book.metadata?.publishedDate
         ? new Date(book.metadata.publishedDate).getFullYear()
         : null;
-      return bookYear ? filterValues.some(val => val == bookYear || val == bookYear.toString()) : false;
+      return bookYear ? filterValues.some(val => yearMatches(val, bookYear)) : false;
     case 'fileSize':
       return filterValues.some(range => isFileSizeInRange(book.fileSizeKb, range as string | number));
     case 'amazonRating':

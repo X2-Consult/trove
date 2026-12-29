@@ -3,7 +3,11 @@ import {Tab, TabList, TabPanel, TabPanels, Tabs} from 'primeng/tabs';
 import {Book} from '../../../book/model/book.model';
 import {DynamicDialogConfig, DynamicDialogRef} from 'primeng/dynamicdialog';
 import {BookService} from '../../../book/service/book.service';
-import {BehaviorSubject, combineLatest, Observable, Subject} from 'rxjs';
+import {BehaviorSubject, combineLatest, concat, Observable, Subject} from 'rxjs';
+import {ignoreElements} from 'rxjs/operators';
+import {BookBrowseService} from '../../../book/service/book-browse.service';
+import {BookStateService} from '../../../book/service/book-state.service';
+import {LibraryPagingService} from '../../../book/service/library-paging.service';
 import {UserService} from '../../../settings/user-management/user.service';
 import {distinctUntilChanged, filter, map, shareReplay, switchMap, takeUntil} from 'rxjs/operators';
 import {MetadataEditorComponent} from '../book-metadata-center/metadata-editor/metadata-editor.component';
@@ -42,6 +46,9 @@ export class MultiBookMetadataEditorComponent implements OnInit, OnDestroy {
   readonly ref = inject(DynamicDialogRef);
   private readonly bookService = inject(BookService);
   private readonly userService = inject(UserService);
+  private readonly bookBrowse = inject(BookBrowseService);
+  private readonly bookStateService = inject(BookStateService);
+  private readonly libraryPaging = inject(LibraryPagingService);
 
   private readonly destroy$ = new Subject<void>();
 
@@ -57,7 +64,12 @@ export class MultiBookMetadataEditorComponent implements OnInit, OnDestroy {
       this.admin = userPermissions?.admin ?? false;
     });
 
-    const filteredBooks$ = this.bookService.bookState$.pipe(
+    // Paged: fetch the selected books that weren't loaded, then follow them in the book state,
+    // instead of loading the whole library.
+    const books$ = this.libraryPaging.isEnabled()
+      ? concat(this.bookBrowse.booksByIds(this.bookIds).pipe(ignoreElements()), this.bookStateService.bookState$)
+      : this.bookService.bookState$;
+    const filteredBooks$ = books$.pipe(
       map(state => state.books?.filter(book =>
         !!book?.metadata && this.bookIds.includes(book.id)
       ) ?? []),

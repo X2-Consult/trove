@@ -1,7 +1,8 @@
 # Library paging plan
 
-**Status:** approved 28 December 2026 (see [Decisions](#decisions)). Stage 1: the server side is built
-(paging, filters, sorts, search, sidebar counts, the admin switch and migration V20); the web app side is next.
+**Status:** approved 28 December 2026 (see [Decisions](#decisions)). Stage 1 is built: the server side
+(paging, filters, sorts, search, sidebar counts, the admin switch and migration V20) and the web app side
+(see [Stage 1 in the web app](#stage-1-in-the-web-app)). Stages 2 to 4 are next.
 
 The web app loads every book in the library in one request, then filters, sorts, searches and counts in
 the browser. This plan moves that work to the server, so the web app only ever loads the page of books
@@ -196,11 +197,58 @@ full list.
 - Sidebar counts from `/books/counts`.
 - Dashboard rows from `/books/page` with a sort and a small size; magic shelf rows use the shelf's
   facet.
-- Global search box from `/books/page?query=…&size=10`.
+- Global search box from `/books/page?query=…&size=50`, the 50 results it shows today.
 - Live updates over the WebSocket:
   - an updated book that's on the current page is patched in place;
   - when books are added or removed, the counts and the current page refresh a moment later, or a
     notice appears if you have books selected.
+
+### Stage 1 in the web app
+
+How the built version behaves, beyond the list above:
+
+- **The switch:** Settings > Application > Search > "Load the Library a Page at a Time", on by default.
+  Turned off, the web app loads the whole library as before. The change applies when each person next
+  loads the page.
+- **Links keep working:** view, filter, sort and page addresses keep their current format, so saved
+  links and bookmarks open the same books. Filter values map to the server's facet values in
+  `browse-request.ts`.
+- **Page sizes:** a saved page size from the old list (24 to 192) becomes 100.
+- **Large pages:** pages mode used to put every card of the page on screen at once, which was fine up
+  to 192 but not at 1,000: on dev, a headless browser took 30 seconds to show a page of 500 and 97
+  seconds for 1,000, whether the books came from the server or the full list. Pages mode now uses
+  the same virtual scroller as scroll mode, inside the same scrolling area with the pager below, so only
+  the cards near the screen exist. Pages of 100, 500 and 1,000 all open in about 3 seconds there. The
+  space between rows is each card's margin rather than the grid's gap, since the scroller measures a
+  row as a card with its margins.
+- **Books loaded so far:** the books on the pages someone has looked at are kept in the web app's book
+  list, marked as not the whole library, so the book page, reader and dialogs find them without a
+  request. A screen from a later stage (series, authors, stats, metadata manager) still loads the full
+  list when it's opened, and only then.
+- **Selected books not on the page:** bulk actions that need full books fetch them with
+  `/books/batch`, 500 at a time.
+- **Live updates:** a changed book on the page is patched in place. When books are added or removed,
+  the page and the sidebar counts refresh 1.5 seconds later. With books selected, a notice appears and
+  the page refreshes once the selection is cleared.
+
+**Checked on the copy of dev** (4,510 books), in a headless browser against the worktree:
+
+- No screen in Stage 1 requested the full list: the dashboard, every view, both paging modes, the
+  page sizes, filters (sidebar, links and the year range), search, random order, series collapse,
+  select all and the global search.
+- The sidebar counts equalled `/books/counts`, and "Select all" selected all 4,510 books.
+- A book from `/books/page` has every field the full list sends, so the dashboard's progress rows
+  work unchanged.
+- The magic shelf comparison gave the same books as before for all 69 test rules.
+- In pages mode at 500 a page: a 7-column grid with no overlaps; scrolling reaches the page's last book,
+  with the pager below it; the next page starts at the top; a book selected at the bottom stays
+  selected after scrolling away; and selecting a collapsed series selects all of its books. The same
+  with the full list.
+
+That check found one server bug, now fixed: a magic shelf failed on Postgres whenever the list was
+sorted by anything but ID, because its rules use `DISTINCT`, which Postgres won't combine with an
+`ORDER BY` on columns the query doesn't select. In the browse API, the rules now run as a subquery
+of matching IDs instead.
 
 **Stage 2: series, authors and the smaller screens.**
 
@@ -286,6 +334,13 @@ doesn't work today.
   since the filter has always ignored case. Today they're listed separately, each with its own count.
 - Each filter lists its 100 most common values, with a search for the rest. Today it lists every value.
 - Published year is a range (from, to) rather than a list of years.
+
+**Book browser**
+
+- Series collapse groups books by series name. Today the web app also splits a series name shared by
+  different authors into one card per author.
+- The sidebar's counts include the search, so each count is what clicking that value would show.
+  Today they ignore the search.
 
 **Magic shelves**
 

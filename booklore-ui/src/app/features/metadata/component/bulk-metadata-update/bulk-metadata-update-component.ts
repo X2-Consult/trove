@@ -15,6 +15,8 @@ import {AutoComplete} from 'primeng/autocomplete';
 import {AutoCompleteSelectEvent} from 'primeng/autocomplete';
 import {ProgressSpinner} from 'primeng/progressspinner';
 import {filter, take} from "rxjs/operators";
+import {BookBrowseService} from '../../../book/service/book-browse.service';
+import {LibraryPagingService} from '../../../book/service/library-paging.service';
 
 @Component({
   selector: 'app-bulk-metadata-update-component',
@@ -58,6 +60,10 @@ export class BulkMetadataUpdateComponent implements OnInit {
   };
 
   private readonly config = inject(DynamicDialogConfig);
+  private readonly bookBrowse = inject(BookBrowseService);
+  private readonly libraryPaging = inject(LibraryPagingService);
+  /** The library is paged: suggestions come from the server, not from the whole library loaded here. */
+  private serverSuggestions = false;
   readonly ref = inject(DynamicDialogRef);
   private readonly fb = inject(FormBuilder);
   private readonly bookService = inject(BookService);
@@ -78,6 +84,10 @@ export class BulkMetadataUpdateComponent implements OnInit {
   filteredSeries: string[] = [];
 
   filterGenres(event: { query: string }) {
+    if (this.serverSuggestions) {
+      this.suggest('genre', event.query, values => this.filteredGenres = values);
+      return;
+    }
     const query = event.query.toLowerCase();
     this.filteredGenres = this.allGenres.filter((cat) =>
       cat.toLowerCase().includes(query)
@@ -85,6 +95,10 @@ export class BulkMetadataUpdateComponent implements OnInit {
   }
 
   filterAuthors(event: { query: string }) {
+    if (this.serverSuggestions) {
+      this.suggest('author', event.query, values => this.filteredAuthors = values);
+      return;
+    }
     const query = event.query.toLowerCase();
     this.filteredAuthors = this.allAuthors.filter((author) =>
       author.toLowerCase().includes(query)
@@ -92,6 +106,10 @@ export class BulkMetadataUpdateComponent implements OnInit {
   }
 
   filterMoods(event: { query: string }) {
+    if (this.serverSuggestions) {
+      this.suggest('mood', event.query, values => this.filteredMoods = values);
+      return;
+    }
     const query = event.query.toLowerCase();
     this.filteredMoods = this.allMoods.filter((mood) =>
       mood.toLowerCase().includes(query)
@@ -99,6 +117,10 @@ export class BulkMetadataUpdateComponent implements OnInit {
   }
 
   filterTags(event: { query: string }) {
+    if (this.serverSuggestions) {
+      this.suggest('tag', event.query, values => this.filteredTags = values);
+      return;
+    }
     const query = event.query.toLowerCase();
     this.filteredTags = this.allTags.filter((tag) =>
       tag.toLowerCase().includes(query)
@@ -106,6 +128,10 @@ export class BulkMetadataUpdateComponent implements OnInit {
   }
 
   filterPublishers(event: { query: string }) {
+    if (this.serverSuggestions) {
+      this.suggest('publisher', event.query, values => this.filteredPublishers = values);
+      return;
+    }
     const query = event.query.toLowerCase();
     this.filteredPublishers = this.allPublishers.filter((publisher) =>
       publisher.toLowerCase().includes(query)
@@ -113,6 +139,10 @@ export class BulkMetadataUpdateComponent implements OnInit {
   }
 
   filterSeries(event: { query: string }) {
+    if (this.serverSuggestions) {
+      this.suggest('series', event.query, values => this.filteredSeries = values);
+      return;
+    }
     const query = event.query.toLowerCase();
     this.filteredSeries = this.allSeries.filter((seriesName) =>
       seriesName.toLowerCase().includes(query)
@@ -121,7 +151,12 @@ export class BulkMetadataUpdateComponent implements OnInit {
 
   ngOnInit(): void {
     this.bookIds = this.config.data?.bookIds ?? [];
+    this.serverSuggestions = this.libraryPaging.isEnabled();
+    // Selected books on pages that weren't loaded come from the server.
     this.books = this.bookService.getBooksByIdsFromState(this.bookIds);
+    if (this.serverSuggestions && this.books.length < this.bookIds.length) {
+      this.bookBrowse.booksByIds(this.bookIds).subscribe(books => this.books = books);
+    }
 
     this.metadataForm = this.fb.group({
       authors: [],
@@ -134,6 +169,8 @@ export class BulkMetadataUpdateComponent implements OnInit {
       moods: [],
       tags: []
     });
+
+    if (this.serverSuggestions) return;
 
     this.bookService.bookState$
       .pipe(
@@ -170,6 +207,14 @@ export class BulkMetadataUpdateComponent implements OnInit {
         this.allPublishers = Array.from(publishers);
         this.allSeries = Array.from(series);
       });
+  }
+
+  /** Paged: the library's values containing what was typed, most used first. */
+  private suggest(facet: string, query: string, show: (values: string[]) => void): void {
+    this.bookBrowse.facet(facet, {facets: []}, query, 25).subscribe({
+      next: result => show(result.values.map(value => value.title)),
+      error: () => show([])
+    });
   }
 
   onFieldClearToggle(field: keyof typeof this.clearFields): void {

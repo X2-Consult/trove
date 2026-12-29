@@ -35,21 +35,13 @@ export class BookSelectionService {
 
   selectBook(book: Book): void {
     const current = new Set(this.selectedBooksSubject.value);
-    if (book.seriesBooks) {
-      book.seriesBooks.forEach(b => current.add(b.id));
-    } else {
-      current.add(book.id);
-    }
+    idsOf(book).forEach(id => current.add(id));
     this.selectedBooksSubject.next(current);
   }
 
   deselectBook(book: Book): void {
     const current = new Set(this.selectedBooksSubject.value);
-    if (book.seriesBooks) {
-      book.seriesBooks.forEach(b => current.delete(b.id));
-    } else {
-      current.delete(book.id);
-    }
+    idsOf(book).forEach(id => current.delete(id));
     this.selectedBooksSubject.next(current);
   }
 
@@ -102,4 +94,11 @@ export class BookSelectionService {
   hasSelection(): boolean {
     return this.selectedBooksSubject.value.size > 0;
   }
+}
+
+/** The book, or every book in the series a collapsed series card stands for. */
+function idsOf(book: Book): number[] {
+  if (book.seriesBooks) return book.seriesBooks.map(b => b.id);
+  if (book.seriesBookIds?.length) return book.seriesBookIds;
+  return [book.id];
 }

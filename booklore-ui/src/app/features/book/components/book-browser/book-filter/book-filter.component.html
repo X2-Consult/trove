@@ -17,7 +17,7 @@
     <p-accordion [value]="expandedPanels" [multiple]="true" (valueChange)="onExpandedPanelsChange($event)">
       @for (filterType of visibleFilterTypes; track trackByFilterType(i, filterType); let i = $index) {
         @if (filterStreams[filterType] | async; as filters) {
-          @if (filters.length > 0) {
+          @if (showPanel(filterType, filters)) {
             <p-accordion-panel [value]="i">
               <p-accordion-header>
             <span class="filter-type-label">
@@ -33,7 +33,44 @@
               </p-accordion-header>
 
               <p-accordion-content>
-                @if (expandedPanels.includes(i)) {
+                @if (expandedPanels.includes(i) && serverMode && filterType === 'publishedDate') {
+                  <div class="year-range">
+                    <input
+                      pInputText
+                      type="number"
+                      class="year-range-input"
+                      [attr.aria-label]="t('yearFrom')"
+                      [placeholder]="facetInfo.publishedDate?.min ?? t('yearFrom')"
+                      [(ngModel)]="yearFrom"
+                      (keyup.enter)="applyYearRange()"
+                      (blur)="applyYearRange()">
+                    <span class="year-range-separator">–</span>
+                    <input
+                      pInputText
+                      type="number"
+                      class="year-range-input"
+                      [attr.aria-label]="t('yearTo')"
+                      [placeholder]="facetInfo.publishedDate?.max ?? t('yearTo')"
+                      [(ngModel)]="yearTo"
+                      (keyup.enter)="applyYearRange()"
+                      (blur)="applyYearRange()">
+                    @if (activeFilters['publishedDate']?.length) {
+                      <button type="button" class="year-range-clear" (click)="clearYearRange()" [attr.aria-label]="t('yearClear')">
+                        <i class="pi pi-times"></i>
+                      </button>
+                    }
+                  </div>
+                } @else if (expandedPanels.includes(i)) {
+                  @if (showSearchBox(filterType)) {
+                    <input
+                      pInputText
+                      type="search"
+                      class="filter-search"
+                      [placeholder]="t('searchValues')"
+                      [attr.aria-label]="t('searchValues')"
+                      [ngModel]="filterSearch[filterType] ?? ''"
+                      (ngModelChange)="onFilterSearch(filterType, $event)">
+                  }
                   <cdk-virtual-scroll-viewport
                     [itemSize]="28"
                     [style.height.px]="getVirtualScrollHeight(filters.length)"
@@ -50,9 +87,9 @@
                       <p-badge class="filter-value-badge" [value]="filter.bookCount"></p-badge>
                     </div>
                   </cdk-virtual-scroll-viewport>
-                  @if (truncatedFilters[filterType]) {
+                  @if (truncatedFilters[filterType] || hasMoreValues(filterType)) {
                     <div class="truncation-notice">
-                      {{ t('showingFirst100') }}
+                      {{ showSearchBox(filterType) ? t('showingFirst100Search') : t('showingFirst100') }}
                     </div>
                   }
                 }

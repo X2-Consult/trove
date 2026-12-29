@@ -127,3 +127,38 @@
   padding-right: 1rem;
   margin-top: 0.5rem;
 }
+
+// Paged library: search a long list of values, and published year as a range.
+.filter-search {
+  width: 100%;
+  margin-bottom: 0.5rem;
+  font-size: 0.85rem;
+  padding: 0.35rem 0.5rem;
+}
+
+.year-range {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding-bottom: 0.25rem;
+}
+
+.year-range-input {
+  width: 5.5rem;
+  min-width: 0;
+  flex: 1 1 0;
+  font-size: 0.85rem;
+  padding: 0.35rem 0.5rem;
+}
+
+.year-range-separator {
+  color: var(--p-text-muted-color, #6b7280);
+}
+
+.year-range-clear {
+  background: none;
+  border: none;
+  color: var(--p-text-muted-color, #6b7280);
+  cursor: pointer;
+  padding: 0.25rem;
+}

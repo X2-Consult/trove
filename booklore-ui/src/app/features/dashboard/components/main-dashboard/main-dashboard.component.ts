@@ -1,8 +1,8 @@
 import {Component, inject, OnInit} from '@angular/core';
 import {DynamicDialogRef} from 'primeng/dynamicdialog';
 import {LibraryService} from '../../../book/service/library.service';
-import {Observable} from 'rxjs';
-import {map, shareReplay, switchMap} from 'rxjs/operators';
+import {merge, Observable, of} from 'rxjs';
+import {catchError, debounceTime, filter, map, shareReplay, skip, switchMap} from 'rxjs/operators';
 import {Button} from 'primeng/button';
 import {AsyncPipe} from '@angular/common';
 import {DashboardScrollerComponent} from '../dashboard-scroller/dashboard-scroller.component';
@@ -22,6 +22,11 @@ import {DialogLauncherService} from '../../../../shared/services/dialog-launcher
 import {SortService} from '../../../book/service/sort.service';
 import {PageTitleService} from "../../../../shared/service/page-title.service";
 import {SortDirection, SortOption} from '../../../book/model/sort.model';
+import {LibraryPagingService} from '../../../book/service/library-paging.service';
+import {BookBrowseService} from '../../../book/service/book-browse.service';
+import {BookStateService} from '../../../book/service/book-state.service';
+import {BrowseRequest} from '../../../book/model/browse.model';
+import {sortParam} from '../../../book/service/browse-request';
 
 const DEFAULT_MAX_ITEMS = 20;
 
@@ -50,8 +55,14 @@ export class MainDashboardComponent implements OnInit {
   private sortService = inject(SortService);
   private pageTitle = inject(PageTitleService);
   private readonly t = inject(TranslocoService);
+  private readonly libraryPaging = inject(LibraryPagingService);
+  private readonly bookBrowse = inject(BookBrowseService);
+  private readonly bookStateService = inject(BookStateService);
 
-  bookState$ = this.bookService.bookState$;
+  // Paged: each row asks the server for its few books, so the whole library is never loaded here.
+  bookState$: Observable<{loaded: boolean}> = this.libraryPaging.enabled$.pipe(
+    switchMap(paged => paged ? of({loaded: true}) : this.bookService.bookState$)
+  );
   dashboardConfig$ = this.dashboardConfigService.config$;
 
   private scrollerBooksCache = new Map<string, Observable<Book[]>>();
@@ -180,40 +191,93 @@ export class MainDashboardComponent implements OnInit {
 
   getBooksForScroller(config: ScrollerConfig): Observable<Book[]> {
     if (!this.scrollerBooksCache.has(config.id)) {
-      let books$: Observable<Book[]>;
-
-      switch (config.type) {
-        case ScrollerType.LAST_READ:
-          books$ = this.getLastReadBooks(config.maxItems || DEFAULT_MAX_ITEMS);
-          break;
-        case ScrollerType.LAST_LISTENED:
-          books$ = this.getLastListenedBooks(config.maxItems || DEFAULT_MAX_ITEMS);
-          break;
-        case ScrollerType.LATEST_ADDED:
-          books$ = this.getLatestAddedBooks(config.maxItems || DEFAULT_MAX_ITEMS);
-          break;
-        case ScrollerType.RANDOM:
-          books$ = this.getRandomBooks(config.maxItems || DEFAULT_MAX_ITEMS);
-          break;
-        case ScrollerType.MAGIC_SHELF:
-          books$ = this.getMagicShelfBooks(config.magicShelfId!, config.maxItems).pipe(
-            map(books => {
-              if (config.sortField && config.sortDirection) {
-                const sortOption = this.createSortOption(config.sortField, config.sortDirection);
-                return this.sortService.applySort(books, sortOption);
-              }
-              return books;
-            })
-          );
-          break;
-        default:
-          books$ = this.bookService.bookState$.pipe(map(() => []));
-      }
-
+      const books$ = this.libraryPaging.enabled$.pipe(
+        switchMap(paged => paged ? this.pagedScrollerBooks(config) : this.scrollerBooks(config))
+      );
       this.scrollerBooksCache.set(config.id, books$.pipe(shareReplay(1)));
     }
 
     return this.scrollerBooksCache.get(config.id)!;
+  }
+
+  /** A row from the server: a sort and a small page, then the same checks the full-library row makes. */
+  private pagedScrollerBooks(config: ScrollerConfig): Observable<Book[]> {
+    const max = config.maxItems || DEFAULT_MAX_ITEMS;
+    const inProgress = ['read_status:READING', 'read_status:RE_READING', 'read_status:PAUSED'];
+    switch (config.type) {
+      case ScrollerType.LAST_READ:
+        // Some recently read books are audiobooks, shown in their own row; ask for extra to fill this one.
+        return this.pagedRow({facets: inProgress, facetLogic: 'or', sort: '-lastReadTime'}, Math.min(max * 3, 100),
+          book => !!book.lastReadTime && this.hasEbookProgress(book), max);
+      case ScrollerType.LAST_LISTENED:
+        return this.pagedRow({facets: inProgress, facetLogic: 'or', sort: '-lastReadTime'}, Math.min(max * 3, 100),
+          book => !!book.lastReadTime && !!book.audiobookProgress, max);
+      case ScrollerType.LATEST_ADDED:
+        return this.pagedRow({facets: [], sort: '-addedOn'}, max);
+      case ScrollerType.RANDOM: {
+        const started = [ReadStatus.READ, ReadStatus.PARTIALLY_READ, ReadStatus.READING, ReadStatus.PAUSED, ReadStatus.WONT_READ, ReadStatus.ABANDONED];
+        return this.pagedRow({facets: started.map(status => `-read_status:${status}`), sort: 'random'}, max);
+      }
+      case ScrollerType.MAGIC_SHELF: {
+        const sort = config.sortField && config.sortDirection
+          ? sortParam([this.createSortOption(config.sortField, config.sortDirection)])
+          : 'id';
+        return this.pagedRow({facets: [`+shelf:magic:${config.magicShelfId}`], sort}, max);
+      }
+      default:
+        return of([]);
+    }
+  }
+
+  /** The row's page, again a moment after books change (a book finished, added, removed). */
+  private pagedRow(request: BrowseRequest, size: number, keep?: (book: Book) => boolean, max?: number): Observable<Book[]> {
+    const changes$ = this.bookStateService.bookState$.pipe(
+      skip(1),
+      filter(state => !this.bookStateService.isRemembered(state)),
+      debounceTime(2000)
+    );
+    return merge(of(null), changes$).pipe(
+      switchMap(() => this.bookBrowse.page(request, 0, size).pipe(
+        map(page => page.content),
+        catchError(() => of([] as Book[]))
+      )),
+      map(books => keep ? books.filter(keep) : books),
+      map(books => max ? books.slice(0, max) : books)
+    );
+  }
+
+  private scrollerBooks(config: ScrollerConfig): Observable<Book[]> {
+    let books$: Observable<Book[]>;
+
+    switch (config.type) {
+      case ScrollerType.LAST_READ:
+        books$ = this.getLastReadBooks(config.maxItems || DEFAULT_MAX_ITEMS);
+        break;
+      case ScrollerType.LAST_LISTENED:
+        books$ = this.getLastListenedBooks(config.maxItems || DEFAULT_MAX_ITEMS);
+        break;
+      case ScrollerType.LATEST_ADDED:
+        books$ = this.getLatestAddedBooks(config.maxItems || DEFAULT_MAX_ITEMS);
+        break;
+      case ScrollerType.RANDOM:
+        books$ = this.getRandomBooks(config.maxItems || DEFAULT_MAX_ITEMS);
+        break;
+      case ScrollerType.MAGIC_SHELF:
+        books$ = this.getMagicShelfBooks(config.magicShelfId!, config.maxItems).pipe(
+          map(books => {
+            if (config.sortField && config.sortDirection) {
+              const sortOption = this.createSortOption(config.sortField, config.sortDirection);
+              return this.sortService.applySort(books, sortOption);
+            }
+            return books;
+          })
+        );
+        break;
+      default:
+        books$ = this.bookService.bookState$.pipe(map(() => []));
+    }
+
+    return books$;
   }
 
   private createSortOption(field: string, direction: string): SortOption {

@@ -1,6 +1,6 @@
 import {Component, ElementRef, HostListener, inject, OnDestroy, OnInit} from '@angular/core';
-import {BehaviorSubject, of, Subscription} from 'rxjs';
-import {catchError, debounceTime, distinctUntilChanged, switchMap, tap} from 'rxjs/operators';
+import {BehaviorSubject, Observable, of, Subscription} from 'rxjs';
+import {catchError, debounceTime, distinctUntilChanged, map, switchMap, tap} from 'rxjs/operators';
 import {Book} from '../../model/book.model';
 import {FormsModule} from '@angular/forms';
 import {InputTextModule} from 'primeng/inputtext';
@@ -14,6 +14,10 @@ import {IconField} from 'primeng/iconfield';
 import {InputIcon} from 'primeng/inputicon';
 import {HeaderFilter} from '../book-browser/filters/HeaderFilter';
 import {TranslocoDirective, TranslocoService} from '@jsverse/transloco';
+import {LibraryPagingService} from '../../service/library-paging.service';
+import {BookBrowseService} from '../../service/book-browse.service';
+
+const MAX_RESULTS = 50;
 
 @Component({
   selector: 'app-book-searcher',
@@ -45,29 +49,51 @@ export class BookSearcherComponent implements OnInit, OnDestroy {
   protected urlHelper = inject(UrlHelperService);
   private readonly t = inject(TranslocoService);
   private elRef = inject(ElementRef);
+  private libraryPaging = inject(LibraryPagingService);
+  private bookBrowse = inject(BookBrowseService);
   private headerFilter = new HeaderFilter(
     this.#searchSubject.pipe(debounceTime(200), distinctUntilChanged())
   );
 
   ngOnInit(): void {
-    this.#subscription = this.bookService.bookState$.pipe(
+    this.#subscription = this.libraryPaging.enabled$.pipe(
+      switchMap(paged => paged ? this.searchServer() : this.searchLoadedLibrary())
+    ).subscribe({
+      next: books => {
+        this.isLoading = false;
+        this.activeIndex = -1;
+        const term = this.searchQuery.trim();
+        this.books = term.length >= 2 ? books.slice(0, MAX_RESULTS) : [];
+      }
+    });
+  }
+
+  /** The library is paged: the server searches it, so the whole library isn't loaded for this. */
+  private searchServer(): Observable<Book[]> {
+    return this.#searchSubject.pipe(
+      debounceTime(300),
+      distinctUntilChanged(),
+      tap(term => this.isLoading = term.length >= 2),
+      switchMap(term => term.length < 2
+        ? of([] as Book[])
+        : this.bookBrowse.page({facets: [], query: term, sort: 'title'}, 0, MAX_RESULTS).pipe(
+          map(page => page.content),
+          catchError(() => of([] as Book[]))
+        ))
+    );
+  }
+
+  private searchLoadedLibrary(): Observable<Book[]> {
+    return this.bookService.bookState$.pipe(
       tap(() => {
         if (this.searchQuery.trim().length >= 2) {
           this.isLoading = true;
         }
       }),
       switchMap(bookState => this.headerFilter.filter(bookState)),
-      catchError(() => of({books: [], loaded: true, error: null}))
-    ).subscribe({
-      next: (filteredState) => {
-        this.isLoading = false;
-        this.activeIndex = -1;
-        const term = this.searchQuery.trim();
-        this.books = term.length >= 2
-          ? (filteredState.books || []).slice(0, 50)
-          : [];
-      }
-    });
+      map(filteredState => filteredState.books || []),
+      catchError(() => of([] as Book[]))
+    );
   }
 
   getAuthorNames(authors: string[] | undefined): string {

@@ -1,5 +1,5 @@
 import {inject, Injectable} from '@angular/core';
-import {combineLatest, map, Observable, of, shareReplay} from 'rxjs';
+import {catchError, combineLatest, debounce, distinctUntilChanged, map, Observable, of, shareReplay, switchMap, tap, timer} from 'rxjs';
 import {Book} from '../../../model/book.model';
 import {Library} from '../../../model/library.model';
 import {Shelf} from '../../../model/shelf.model';
@@ -12,6 +12,24 @@ import {EntityType} from '../book-browser.component';
 import {Filter, FILTER_CONFIGS, FILTER_EXTRACTORS, FilterType, FilterValue, NUMERIC_ID_FILTER_TYPES, SortMode} from './book-filter.config';
 import {filterBooksByFilters} from '../filters/sidebar-filter';
 import {BookFilterMode} from '../../../../settings/user-management/user.service';
+import {BrowseRequest, FacetValues} from '../../../model/browse.model';
+import {BookBrowseService} from '../../../service/book-browse.service';
+import {LibraryPagingService} from '../../../service/library-paging.service';
+import {ShelfService} from '../../../service/shelf.service';
+import {FACET_KEYS} from '../../../service/browse-request';
+import {FacetNames, facetFilters} from './facet-filters';
+
+/** What the sidebar needs to list a filter's values from the server (the library is paged). */
+export interface ServerFilterInputs {
+  /** The books the sidebar narrows: the view, the other filters, the filter mode and the search. */
+  request$: Observable<BrowseRequest>;
+  /** The filters whose panels are open; only those are asked for. */
+  expanded$: Observable<ReadonlySet<FilterType>>;
+  /** Text typed into a filter's search box. */
+  search$: Observable<Partial<Record<FilterType, string>>>;
+  /** Each answer, for the parts of it besides the values: more to search for, a year range. */
+  answered: (type: FilterType, values: FacetValues | null) => void;
+}
 
 const MAX_FILTER_ITEMS = 100;
 
@@ -20,12 +38,84 @@ export class BookFilterService {
   private readonly bookService = inject(BookService);
   private readonly libraryService = inject(LibraryService);
   private readonly bookRuleEvaluatorService = inject(BookRuleEvaluatorService);
+  private readonly bookBrowse = inject(BookBrowseService);
+  private readonly libraryPaging = inject(LibraryPagingService);
+  private readonly shelfService = inject(ShelfService);
 
+  /**
+   * Each filter's values and counts. With the library paged on the server (and server inputs
+   * given) they come from the server, for open panels only; otherwise they're worked out here
+   * from the whole library.
+   */
   createFilterStreams(
     entity$: Observable<Library | Shelf | MagicShelf | null>,
     entityType$: Observable<EntityType>,
     activeFilters$: Observable<Record<string, unknown[]> | null> = of(null),
-    filterMode$: Observable<BookFilterMode> = of('and')
+    filterMode$: Observable<BookFilterMode> = of('and'),
+    server?: ServerFilterInputs
+  ): Record<FilterType, Observable<Filter[]>> {
+    const local = this.createLocalFilterStreams(entity$, entityType$, activeFilters$, filterMode$);
+    if (!server) return local;
+
+    const names$ = this.facetNames();
+    const streams = {} as Record<FilterType, Observable<Filter[]>>;
+    for (const type of Object.keys(local) as FilterType[]) {
+      const fromServer$ = this.createServerFilterStream(type, server, names$);
+      streams[type] = this.libraryPaging.enabled$.pipe(
+        switchMap(paged => paged ? fromServer$ : local[type]),
+        shareReplay({bufferSize: 1, refCount: true})
+      );
+    }
+    return streams;
+  }
+
+  /** Which filters have any values, when the library is paged: a closed panel shows only if it has some. */
+  serverFiltersWithValues(request$: Observable<BrowseRequest>): Observable<ReadonlySet<FilterType>> {
+    return request$.pipe(
+      switchMap(request => this.bookBrowse.facetsWithValues(request).pipe(catchError(() => of({} as Record<string, boolean>)))),
+      map(withValues => new Set((Object.keys(FACET_KEYS) as FilterType[]).filter(type => withValues[FACET_KEYS[type]])))
+    );
+  }
+
+  private createServerFilterStream(type: FilterType, server: ServerFilterInputs, names$: Observable<FacetNames>): Observable<Filter[]> {
+    const open$ = server.expanded$.pipe(map(open => open.has(type)), distinctUntilChanged());
+    const search$ = server.search$.pipe(
+      map(search => (search[type] ?? '').trim()),
+      distinctUntilChanged(),
+      // Wait for typing to pause; clearing the box shows the first values again straight away.
+      debounce(term => timer(term ? 300 : 0))
+    );
+    return combineLatest([server.request$, open$, search$, names$]).pipe(
+      switchMap(([request, open, search, names]) => {
+        if (!open) return of([]);
+        return this.bookBrowse.facet(FACET_KEYS[type], request, search || undefined).pipe(
+          tap(values => server.answered(type, values)),
+          map(values => facetFilters(type, values.values, names)),
+          catchError(() => {
+            server.answered(type, null);
+            return of([]);
+          })
+        );
+      })
+    );
+  }
+
+  /** Library and shelf names; the server lists them by id. */
+  private facetNames(): Observable<FacetNames> {
+    return combineLatest([this.libraryService.libraryState$, this.shelfService.shelfState$]).pipe(
+      map(([libraryState, shelfState]) => ({
+        libraries: new Map((libraryState.libraries ?? []).filter(l => l.id != null).map(l => [l.id!, l.name])),
+        shelves: new Map((shelfState.shelves ?? []).filter(s => s.id != null).map(s => [s.id!, s.name]))
+      })),
+      shareReplay({bufferSize: 1, refCount: true})
+    );
+  }
+
+  private createLocalFilterStreams(
+    entity$: Observable<Library | Shelf | MagicShelf | null>,
+    entityType$: Observable<EntityType>,
+    activeFilters$: Observable<Record<string, unknown[]> | null>,
+    filterMode$: Observable<BookFilterMode>
   ): Record<FilterType, Observable<Filter[]>> {
     const filteredBooks$ = this.createFilteredBooksStream(entity$, entityType$);
 
