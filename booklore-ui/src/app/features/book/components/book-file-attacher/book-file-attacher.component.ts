@@ -5,9 +5,11 @@ import { AutoComplete, AutoCompleteSelectEvent } from 'primeng/autocomplete';
 import { Button } from 'primeng/button';
 import { Checkbox } from 'primeng/checkbox';
 import { Subject, takeUntil } from 'rxjs';
-import { filter, take } from 'rxjs/operators';
+import { filter, map, switchMap, take } from 'rxjs/operators';
 import { BookService } from '../../service/book.service';
 import { BookFileService } from '../../service/book-file.service';
+import { BookBrowseService } from '../../service/book-browse.service';
+import { LibraryPagingService } from '../../service/library-paging.service';
 import { Book } from '../../model/book.model';
 import {MessageService, PrimeTemplate} from 'primeng/api';
 import { TranslocoDirective, TranslocoPipe, TranslocoService } from '@jsverse/transloco';
@@ -38,6 +40,10 @@ export class BookFileAttacherComponent implements OnInit, OnDestroy {
 
   private destroy$ = new Subject<void>();
   private allBooks: Book[] = [];
+  private readonly bookBrowse = inject(BookBrowseService);
+  private readonly libraryPaging = inject(LibraryPagingService);
+  /** Paged: each search asks the server for the library's matching books; a newer search replaces it. */
+  private readonly searches = new Subject<string>();
 
   private readonly t = inject(TranslocoService);
   private readonly appSettingsService = inject(AppSettingsService);
@@ -75,6 +81,16 @@ export class BookFileAttacherComponent implements OnInit, OnDestroy {
     const libraryId = this.sourceBooks[0].libraryId;
     const sourceBookIds = new Set(this.sourceBooks.map(b => b.id));
 
+    if (this.libraryPaging.isEnabled()) {
+      // Search the library on the server instead of loading every book.
+      this.searches.pipe(
+        switchMap(query => this.bookBrowse.page({facets: [`+library:${libraryId}`], query, sort: 'title'}, 0, 20 + sourceBookIds.size)),
+        map(page => page.content.filter(book => !sourceBookIds.has(book.id)).slice(0, 20)),
+        takeUntil(this.destroy$)
+      ).subscribe(books => this.filteredBooks = books);
+      return;
+    }
+
     // Load all books from state and filter for same library, excluding source books
     this.bookService.bookState$.pipe(
       filter(state => state.loaded && !!state.books),
@@ -97,6 +113,10 @@ export class BookFileAttacherComponent implements OnInit, OnDestroy {
   }
 
   filterBooks(event: { query: string }): void {
+    if (this.libraryPaging.isEnabled()) {
+      this.searches.next(event.query.trim());
+      return;
+    }
     const query = event.query.toLowerCase().trim();
     if (!query) {
       this.filteredBooks = this.allBooks.slice(0, 20);

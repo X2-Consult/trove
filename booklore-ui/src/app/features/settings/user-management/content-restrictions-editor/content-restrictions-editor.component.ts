@@ -14,6 +14,9 @@ import {
 } from '../content-restriction.model';
 import {ContentRestrictionService} from '../content-restriction.service';
 import {BookService} from '../../../book/service/book.service';
+import {BookBrowseService} from '../../../book/service/book-browse.service';
+import {LibraryPagingService} from '../../../book/service/library-paging.service';
+import {forkJoin} from 'rxjs';
 import {filter, take} from 'rxjs/operators';
 import {Book} from '../../../book/model/book.model';
 import {TranslocoDirective, TranslocoPipe, TranslocoService} from '@jsverse/transloco';
@@ -41,6 +44,8 @@ export class ContentRestrictionsEditorComponent implements OnInit, OnChanges {
 
   private contentRestrictionService = inject(ContentRestrictionService);
   private bookService = inject(BookService);
+  private bookBrowse = inject(BookBrowseService);
+  private libraryPaging = inject(LibraryPagingService);
   private messageService = inject(MessageService);
   private t = inject(TranslocoService);
 
@@ -101,6 +106,19 @@ export class ContentRestrictionsEditorComponent implements OnInit, OnChanges {
   }
 
   loadAvailableValues() {
+    if (this.libraryPaging.isEnabled()) {
+      // From the server's facets, not the whole library.
+      forkJoin([
+        this.bookBrowse.allFacetValues('genre'),
+        this.bookBrowse.allFacetValues('tag'),
+        this.bookBrowse.allFacetValues('mood')
+      ]).subscribe(([categories, tags, moods]) => {
+        this.availableCategories = [...new Set(categories)].sort();
+        this.availableTags = [...new Set(tags)].sort();
+        this.availableMoods = [...new Set(moods)].sort();
+      });
+      return;
+    }
     this.bookService.bookState$.pipe(
       filter(state => !!state.books && state.books.length > 0),
       take(1)

@@ -1,0 +1,298 @@
+package org.booklore.service.browse;
+
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.PersistenceContext;
+import org.booklore.BookloreApplication;
+import org.booklore.model.dto.Book;
+import org.booklore.model.dto.BookLoreUser;
+import org.booklore.model.dto.Library;
+import org.booklore.model.dto.browse.AuthorBookStats;
+import org.booklore.model.dto.browse.SeriesPage;
+import org.booklore.model.entity.AuthorEntity;
+import org.booklore.model.entity.BookEntity;
+import org.booklore.model.entity.BookLoreUserEntity;
+import org.booklore.model.entity.BookMetadataEntity;
+import org.booklore.model.entity.CategoryEntity;
+import org.booklore.model.entity.LibraryEntity;
+import org.booklore.model.entity.LibraryPathEntity;
+import org.booklore.model.entity.UserBookProgressEntity;
+import org.booklore.model.enums.ReadStatus;
+import org.booklore.repository.BookOpdsRepositoryDataJpaTest;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.annotation.Import;
+import org.springframework.test.context.TestPropertySource;
+import org.springframework.transaction.annotation.Transactional;
+
+import javax.sql.DataSource;
+import java.time.Instant;
+import java.util.Arrays;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+/**
+ * The series browser, series page and author browser figures the server works out for the web app,
+ * which match what the web app worked out from the full book list; and the bulk ISBN import's check.
+ */
+@SpringBootTest(classes = {
+        BookloreApplication.class
+})
+@Transactional
+// Same context configuration as the other H2 repository tests, so the suite shares one context.
+@TestPropertySource(properties = {
+        "spring.flyway.enabled=false",
+        "spring.jpa.hibernate.ddl-auto=create-drop",
+        "spring.jpa.database-platform=org.hibernate.dialect.H2Dialect",
+        "spring.jpa.properties.hibernate.dialect=org.hibernate.dialect.H2Dialect",
+        "spring.datasource.url=jdbc:h2:mem:testdb;DB_CLOSE_DELAY=-1",
+        "spring.datasource.driver-class-name=org.h2.Driver",
+        "spring.datasource.username=sa",
+        "spring.datasource.password=",
+        "app.path-config=build/tmp/test-config",
+        "app.bookdrop-folder=build/tmp/test-bookdrop",
+        "spring.main.allow-bean-definition-overriding=true",
+        "spring.task.scheduling.enabled=false",
+        "app.task.scan-library-cron=*/1 * * * * *",
+        "app.task.process-bookdrop-cron=*/1 * * * * *",
+        "app.features.oidc-enabled=false"
+})
+@Import(BookOpdsRepositoryDataJpaTest.TestConfig.class)
+class SeriesAndAuthorBrowseTest {
+
+    private static final Instant DAY_1 = Instant.parse("2026-01-01T00:00:00Z");
+    private static final Instant DAY_2 = Instant.parse("2026-01-02T00:00:00Z");
+    private static final Instant DAY_3 = Instant.parse("2026-01-03T00:00:00Z");
+
+    @Autowired
+    private DataSource dataSource;
+    @Autowired
+    private SeriesBrowseService seriesBrowse;
+    @Autowired
+    private AuthorStatsService authorStats;
+    @Autowired
+    private ExistingIsbnService existingIsbns;
+
+    @PersistenceContext
+    private EntityManager em;
+
+    private BookLoreUserEntity user;
+    private LibraryEntity library;
+    private LibraryPathEntity libraryPath;
+    private LibraryEntity hiddenLibrary;
+    private LibraryPathEntity hiddenPath;
+    private final Map<String, AuthorEntity> authors = new HashMap<>();
+    private final Map<String, CategoryEntity> categories = new HashMap<>();
+
+    @BeforeEach
+    void seed() {
+        BrowseTestSupport.registerH2Functions(dataSource);
+        user = BookLoreUserEntity.builder().username("reader").passwordHash("x").name("Reader").build();
+        em.persist(user);
+        library = LibraryEntity.builder().name("Lib").icon("book").watch(false).build();
+        em.persist(library);
+        libraryPath = LibraryPathEntity.builder().library(library).path("/books").build();
+        em.persist(libraryPath);
+        hiddenLibrary = LibraryEntity.builder().name("Other").icon("book").watch(false).build();
+        em.persist(hiddenLibrary);
+        hiddenPath = LibraryPathEntity.builder().library(hiddenLibrary).path("/other").build();
+        em.persist(hiddenPath);
+    }
+
+    @AfterEach
+    void signOut() {
+        BrowseTestSupport.signOut();
+    }
+
+    @Test
+    void seriesPageHasEachSeriesFiguresOverTheBooksTheUserCanSee() {
+        BookEntity one = book(library, "One", "Alpha Saga", 1f, DAY_1, "Ann Zed");
+        BookEntity two = book(library, "Two", "Alpha Saga", 2f, DAY_3, "Ann Zed", "Bo Ray");
+        BookEntity three = book(library, "Three", "Alpha Saga", 3f, DAY_2, "Ann Zed");
+        book(hiddenLibrary, "Hidden", "Alpha Saga", 4f, DAY_3, "Ann Zed");
+        BookEntity beta = book(library, "Beta One", "Beta", 1f, DAY_1, "Cy Vale");
+        book(library, "Beta Two", "Beta", 2f, DAY_1, "Cy Vale");
+        progress(one, ReadStatus.READ, null, DAY_2);
+        progress(two, ReadStatus.READING, null, DAY_3);
+        em.flush();
+        signInAsReader();
+
+        SeriesPage page = seriesBrowse.page(null, "all", "name-asc", 0, 100);
+        assertThat(page.page().totalElements()).isEqualTo(2);
+        SeriesPage.Summary alpha = page.content().getFirst();
+        assertThat(alpha.displayName()).isEqualTo("Alpha Saga");
+        assertThat(alpha.bookCount()).isEqualTo(3);
+        assertThat(alpha.readCount()).isEqualTo(1);
+        assertThat(alpha.seriesStatus()).isEqualTo("READING");
+        assertThat(alpha.authors()).containsExactly("Ann Zed", "Bo Ray");
+        assertThat(alpha.coverBookIds()).containsExactly(one.getId(), two.getId(), three.getId());
+        assertThat(alpha.nextUnreadId()).isEqualTo(two.getId());
+        assertThat(alpha.lastReadTime()).isEqualTo(DAY_3);
+        assertThat(alpha.addedOn()).isEqualTo(DAY_3);
+        assertThat(page.content().get(1).seriesStatus()).isEqualTo("UNREAD");
+        // The cards' books come with the page, with the user's progress.
+        assertThat(page.books()).extracting(Book::getId).contains(one.getId(), two.getId(), three.getId(), beta.getId());
+        assertThat(page.books()).filteredOn(b -> b.getId().equals(one.getId())).extracting(Book::getReadStatus).containsExactly("READ");
+    }
+
+    @Test
+    void seriesPageSearchesFiltersSortsAndPages() {
+        BookEntity one = book(library, "One", "Alpha Saga", 1f, DAY_1, "Ann Zed");
+        book(library, "Two", "Alpha Saga", 2f, DAY_1, "Ann Zed");
+        BookEntity done = book(library, "Gamma One", "Gamma", 1f, DAY_2, "Cy Vale");
+        BookEntity dropped = book(library, "Delta One", "Delta", 1f, DAY_1, "Cy Vale");
+        book(library, "Beta One", "Beta", 1f, DAY_3, "Di Moss");
+        progress(one, ReadStatus.READ, null, DAY_1);
+        progress(done, ReadStatus.READ, null, DAY_2);
+        progress(dropped, ReadStatus.ABANDONED, null, DAY_3);
+        em.flush();
+        signInAsReader();
+
+        assertThat(names(seriesBrowse.page("zed", "all", "name-asc", 0, 100))).containsExactly("Alpha Saga");
+        assertThat(names(seriesBrowse.page("gam", "all", "name-asc", 0, 100))).containsExactly("Gamma");
+        assertThat(names(seriesBrowse.page(null, "not-started", "name-asc", 0, 100))).containsExactly("Beta");
+        assertThat(names(seriesBrowse.page(null, "in-progress", "name-asc", 0, 100))).containsExactly("Alpha Saga");
+        assertThat(names(seriesBrowse.page(null, "completed", "name-asc", 0, 100))).containsExactly("Gamma");
+        assertThat(names(seriesBrowse.page(null, "abandoned", "name-asc", 0, 100))).containsExactly("Delta");
+
+        assertThat(names(seriesBrowse.page(null, "all", "name-desc", 0, 100))).containsExactly("Gamma", "Delta", "Beta", "Alpha Saga");
+        assertThat(names(seriesBrowse.page(null, "all", "book-count", 0, 100))).startsWith("Alpha Saga");
+        assertThat(names(seriesBrowse.page(null, "all", "progress", 0, 100))).containsExactly("Gamma", "Alpha Saga", "Beta", "Delta");
+        assertThat(names(seriesBrowse.page(null, "all", "recently-read", 0, 100))).containsExactly("Delta", "Gamma", "Alpha Saga", "Beta");
+        assertThat(names(seriesBrowse.page(null, "all", "recently-added", 0, 100))).containsExactly("Beta", "Gamma", "Alpha Saga", "Delta");
+
+        SeriesPage second = seriesBrowse.page(null, "all", "name-asc", 1, 3);
+        assertThat(names(second)).containsExactly("Gamma");
+        assertThat(second.page().totalElements()).isEqualTo(4);
+        assertThat(second.page().totalPages()).isEqualTo(2);
+        assertThat(second.books()).extracting(Book::getId).containsExactly(done.getId());
+    }
+
+    @Test
+    void seriesStatusFollowsTheSeriesBrowsersRules() {
+        assertThat(SeriesBrowseService.seriesStatus(Arrays.asList(null, null))).isEqualTo("UNREAD");
+        assertThat(SeriesBrowseService.seriesStatus(List.of("READ", "READ"))).isEqualTo("READ");
+        assertThat(SeriesBrowseService.seriesStatus(Arrays.asList("READ", null))).isEqualTo("PARTIALLY_READ");
+        assertThat(SeriesBrowseService.seriesStatus(Arrays.asList("PAUSED", "READ"))).isEqualTo("READING");
+        assertThat(SeriesBrowseService.seriesStatus(List.of("READ", "WONT_READ", "ABANDONED"))).isEqualTo("WONT_READ");
+        // Progress without a status isn't unread to the series browser.
+        assertThat(SeriesBrowseService.seriesStatus(Arrays.asList("UNSET", null))).isEqualTo("PARTIALLY_READ");
+    }
+
+    @Test
+    void booksNamedFindsEverySeriesOfThatNameTheUserCanSee() {
+        BookEntity one = book(library, "One", "Alpha  Saga", 1f, DAY_1, "Ann Zed");
+        BookEntity other = book(library, "Other", "alpha saga", 1f, DAY_1, "Bo Ray");
+        book(hiddenLibrary, "Hidden", "Alpha Saga", 2f, DAY_1, "Ann Zed");
+        book(library, "Longer", "Alpha Saga Extra", 1f, DAY_1, "Ann Zed");
+        em.flush();
+        signInAsReader();
+
+        assertThat(seriesBrowse.booksNamed(" ALPHA saga ")).extracting(Book::getId).containsExactlyInAnyOrder(one.getId(), other.getId());
+        assertThat(seriesBrowse.booksNamed("")).isEmpty();
+    }
+
+    @Test
+    void authorStatsCountEachAuthorsBooksAsTheAuthorBrowserDid() {
+        BookEntity one = book(library, "One", "Alpha Saga", 1f, DAY_1, "Ann Zed");
+        BookEntity two = book(library, "Two", "Alpha Saga", 2f, DAY_3, "Ann Zed", "Bo Ray");
+        BookEntity three = book(library, "Three", null, null, DAY_2, "Ann Zed");
+        // No progress at all on this one.
+        book(library, "Four", null, null, DAY_1, "Ann Zed");
+        book(hiddenLibrary, "Hidden", "Beta", 1f, DAY_3, "Ann Zed");
+        one.getMetadata().setCategories(new HashSet<>(Set.of(category("Mystery"))));
+        two.getMetadata().setCategories(new HashSet<>(Set.of(category("Mystery"), category("Drama"))));
+        progress(one, ReadStatus.READ, 4, DAY_1);
+        progress(two, ReadStatus.RE_READING, 5, DAY_2);
+        progress(three, null, null, null);
+        em.flush();
+        signInAsReader();
+
+        Map<String, AuthorBookStats> stats = new HashMap<>();
+        authorStats.stats().forEach(s -> stats.put(s.name(), s));
+        assertThat(stats).containsOnlyKeys("ann zed", "bo ray");
+        AuthorBookStats ann = stats.get("ann zed");
+        assertThat(ann.bookCount()).isEqualTo(4);
+        assertThat(ann.readCount()).isEqualTo(1);
+        assertThat(ann.inProgressCount()).isEqualTo(1);
+        assertThat(ann.seriesCount()).isEqualTo(1);
+        assertThat(ann.libraryIds()).containsExactly(library.getId());
+        assertThat(ann.libraryNames()).containsExactly("Lib");
+        assertThat(ann.categories()).containsExactly("Drama", "Mystery");
+        assertThat(ann.latestAddedOn()).isEqualTo(DAY_3);
+        assertThat(ann.lastReadTime()).isEqualTo(DAY_2);
+        assertThat(ann.ratingSum()).isEqualTo(9);
+        assertThat(ann.ratingCount()).isEqualTo(2);
+        assertThat(stats.get("bo ray").bookCount()).isEqualTo(1);
+    }
+
+    @Test
+    void existingIsbnsAreThoseOfTheLibrarysBooksTheUserCanSee() {
+        book(library, "One", null, null, DAY_1).getMetadata().setIsbn13("9780000000001");
+        book(library, "Two", null, null, DAY_1).getMetadata().setIsbn10("000000000x");
+        book(hiddenLibrary, "Hidden", null, null, DAY_1).getMetadata().setIsbn13("9780000000002");
+        em.flush();
+        signInAsReader();
+
+        assertThat(existingIsbns.existing(library.getId(), List.of("9780000000001", "000000000X", "9780000000002", "9789999999999")))
+                .containsExactly("000000000X", "9780000000001");
+        // Not the user's library: nothing, even though a book there has the ISBN.
+        assertThat(existingIsbns.existing(hiddenLibrary.getId(), List.of("9780000000002"))).isEmpty();
+        assertThat(existingIsbns.existing(library.getId(), List.of())).isEmpty();
+    }
+
+    private static List<String> names(SeriesPage page) {
+        return page.content().stream().map(SeriesPage.Summary::displayName).toList();
+    }
+
+    private BookEntity book(LibraryEntity in, String title, String seriesName, Float seriesNumber, Instant addedOn, String... authorNames) {
+        BookEntity book = BookEntity.builder()
+                .library(in).libraryPath(in == library ? libraryPath : hiddenPath).addedOn(addedOn).deleted(false)
+                .shelves(new HashSet<>()).build();
+        em.persist(book);
+        BookMetadataEntity metadata = BookMetadataEntity.builder().book(book).title(title)
+                .seriesName(seriesName).seriesNumber(seriesNumber).build();
+        metadata.setAuthors(Arrays.stream(authorNames).map(this::author).toList());
+        em.persist(metadata);
+        book.setMetadata(metadata);
+        return book;
+    }
+
+    private void progress(BookEntity book, ReadStatus status, Integer rating, Instant lastRead) {
+        em.persist(UserBookProgressEntity.builder().user(user).book(book).readStatus(status)
+                .personalRating(rating).lastReadTime(lastRead).build());
+    }
+
+    private AuthorEntity author(String name) {
+        return authors.computeIfAbsent(name, n -> {
+            AuthorEntity author = AuthorEntity.builder().name(n).build();
+            em.persist(author);
+            return author;
+        });
+    }
+
+    private CategoryEntity category(String name) {
+        return categories.computeIfAbsent(name, n -> {
+            CategoryEntity category = CategoryEntity.builder().name(n).build();
+            em.persist(category);
+            return category;
+        });
+    }
+
+    private void signInAsReader() {
+        BookLoreUser.UserPermissions permissions = new BookLoreUser.UserPermissions();
+        permissions.setAdmin(false);
+        BrowseTestSupport.signIn(BookLoreUser.builder()
+                .id(user.getId())
+                .assignedLibraries(List.of(Library.builder().id(library.getId()).build()))
+                .permissions(permissions)
+                .build());
+    }
+}

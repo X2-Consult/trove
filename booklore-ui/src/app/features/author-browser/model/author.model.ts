@@ -6,6 +6,25 @@ export interface AuthorSummary {
   hasPhoto: boolean;
 }
 
+/**
+ * The books of one author name (lower case) that the author browser sums up: from the server
+ * (/api/v1/authors/stats) when the library is paged, else from the loaded books.
+ */
+export interface AuthorBookStats {
+  name: string;
+  libraryIds: number[];
+  libraryNames: string[];
+  categories: string[];
+  bookCount: number;
+  readCount: number;
+  inProgressCount: number;
+  seriesCount: number;
+  latestAddedOn: string | null;
+  lastReadTime: string | null;
+  ratingSum: number;
+  ratingCount: number;
+}
+
 export interface EnrichedAuthor extends AuthorSummary {
   libraryIds: Set<number>;
   libraryNames: string[];

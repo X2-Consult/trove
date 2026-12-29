@@ -58,7 +58,8 @@ export class BookReviewsComponent implements OnInit, OnChanges {
   }
 
   private subscribeToBookState(): void {
-    this.bookService.bookState$
+    // The book page loads its book; nothing here needs the whole library.
+    this.bookService.knownBookState$()
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe(state => {
         if (state.books && this.bookId) {

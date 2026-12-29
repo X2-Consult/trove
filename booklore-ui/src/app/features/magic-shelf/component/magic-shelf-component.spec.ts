@@ -5,6 +5,8 @@ import {TranslocoService} from '@jsverse/transloco';
 import {LibraryService} from '../../book/service/library.service';
 import {ShelfService} from '../../book/service/shelf.service';
 import {BookService} from '../../book/service/book.service';
+import {BookBrowseService} from '../../book/service/book-browse.service';
+import {LibraryPagingService} from '../../book/service/library-paging.service';
 import {MagicShelfService} from '../service/magic-shelf.service';
 import {MessageService} from 'primeng/api';
 import {DynamicDialogConfig, DynamicDialogRef} from 'primeng/dynamicdialog';
@@ -29,6 +31,8 @@ describe('MagicShelfComponent (Part 3)', () => {
         {provide: LibraryService, useValue: {getLibrariesFromState: vi.fn(() => [])}},
         {provide: ShelfService, useValue: {getShelvesFromState: vi.fn(() => [])}},
         {provide: BookService, useValue: {bookState$: of({loaded: false, books: []})}},
+        {provide: LibraryPagingService, useValue: {isEnabled: vi.fn(() => false)}},
+        {provide: BookBrowseService, useValue: {}},
         {provide: MagicShelfService, useValue: {}},
         {provide: MessageService, useValue: {add: vi.fn()}},
         {provide: DynamicDialogRef, useValue: {close: vi.fn()}},

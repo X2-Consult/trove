@@ -4,7 +4,7 @@ import {BehaviorSubject, Observable} from 'rxjs';
 import {map, tap} from 'rxjs/operators';
 import {SseClient} from 'ngx-sse-client';
 import {API_CONFIG} from '../../../core/config/api-config';
-import {AuthorSummary, AuthorDetails, AuthorSearchResult, AuthorMatchRequest, AuthorUpdateRequest, AuthorPhotoResult} from '../model/author.model';
+import {AuthorSummary, AuthorDetails, AuthorSearchResult, AuthorMatchRequest, AuthorUpdateRequest, AuthorPhotoResult, AuthorBookStats} from '../model/author.model';
 import {AuthService} from '../../../shared/service/auth.service';
 
 @Injectable({
@@ -25,6 +25,11 @@ export class AuthorService {
     return this.http.get<AuthorSummary[]>(this.baseUrl).pipe(
       tap(authors => this.allAuthorsSubject.next(authors))
     );
+  }
+
+  /** Each author name's book figures over the books the user can see, for the author browser. */
+  getAuthorStats(): Observable<AuthorBookStats[]> {
+    return this.http.get<AuthorBookStats[]>(`${this.baseUrl}/stats`);
   }
 
   getAuthorDetails(authorId: number): Observable<AuthorDetails> {

@@ -1,8 +1,9 @@
-import {Component, HostListener, inject, OnInit} from '@angular/core';
+import {Component, DestroyRef, HostListener, inject, OnInit} from '@angular/core';
+import {takeUntilDestroyed} from '@angular/core/rxjs-interop';
 import {AsyncPipe, NgStyle} from '@angular/common';
 import {FormsModule} from '@angular/forms';
-import {combineLatest, Observable, BehaviorSubject} from 'rxjs';
-import {map} from 'rxjs/operators';
+import {combineLatest, Observable, BehaviorSubject, Subscription} from 'rxjs';
+import {debounceTime, distinctUntilChanged, map, switchMap} from 'rxjs/operators';
 import {ProgressSpinner} from 'primeng/progressspinner';
 import {InputText} from 'primeng/inputtext';
 import {Select} from 'primeng/select';
@@ -11,13 +12,15 @@ import {Popover} from 'primeng/popover';
 import {TranslocoDirective, TranslocoService} from '@jsverse/transloco';
 import {VirtualScrollerModule} from '@iharbeck/ngx-virtual-scroller';
 import {SeriesDataService} from '../../service/series-data.service';
+import {SeriesBrowseService, SeriesQuery} from '../../service/series-browse.service';
+import {LibraryPagingService} from '../../../book/service/library-paging.service';
 import {SeriesSummary} from '../../model/series.model';
 import {SeriesCardComponent} from '../series-card/series-card.component';
-import {BookService} from '../../../book/service/book.service';
 import {ReadStatus} from '../../../book/model/book.model';
 import {PageTitleService} from '../../../../shared/service/page-title.service';
 import {SeriesScalePreferenceService} from '../../service/series-scale-preference.service';
 import {Router} from '@angular/router';
+import {IPageInfo} from '@iharbeck/ngx-virtual-scroller';
 
 interface FilterOption {
   label: string;
@@ -55,14 +58,24 @@ export class SeriesBrowserComponent implements OnInit {
   private static readonly MOBILE_BASE_WIDTH = 180;
   private static readonly MOBILE_BASE_HEIGHT = 250;
 
+  /** Series per request when the library is paged; more load as the grid scrolls near the end. */
+  static readonly PAGE_SIZE = 60;
+
   private seriesDataService = inject(SeriesDataService);
-  private bookService = inject(BookService);
+  private seriesBrowse = inject(SeriesBrowseService);
+  private libraryPaging = inject(LibraryPagingService);
+  private destroyRef = inject(DestroyRef);
   private pageTitle = inject(PageTitleService);
   private t = inject(TranslocoService);
   private router = inject(Router);
   protected seriesScaleService = inject(SeriesScalePreferenceService);
 
-  bookState$ = this.bookService.bookState$;
+  // Paged on the server: the series loaded so far for the current search, filter and sort.
+  private paged = false;
+  private pagedSeries$ = new BehaviorSubject<SeriesSummary[]>([]);
+  private pagedQuery: SeriesQuery | null = null;
+  private pagedTotal = 0;
+  private pageRequest: Subscription | null = null;
 
   screenWidth = window.innerWidth;
 
@@ -101,8 +114,8 @@ export class SeriesBrowserComponent implements OnInit {
   filterOptions: FilterOption[] = [];
   sortOptions: SortOption[] = [];
 
-  // Filtered grid
-  filteredSeries$!: Observable<SeriesSummary[]>;
+  /** The grid's series, searched, filtered and sorted; null until the first are ready. */
+  filteredSeries$ = new BehaviorSubject<SeriesSummary[] | null>(null);
 
   ngOnInit(): void {
     this.pageTitle.setPageTitle(this.t.translate('seriesBrowser.pageTitle'));
@@ -124,7 +137,63 @@ export class SeriesBrowserComponent implements OnInit {
       {label: this.t.translate('seriesBrowser.sort.recentlyAdded'), value: 'recently-added'}
     ];
 
-    this.filteredSeries$ = combineLatest([
+    this.libraryPaging.enabled$.pipe(
+      switchMap(paged => {
+        this.paged = paged;
+        return paged ? this.serverSeries() : this.loadedSeries();
+      }),
+      takeUntilDestroyed(this.destroyRef)
+    ).subscribe(series => this.filteredSeries$.next(series));
+  }
+
+  /** Searched, filtered and sorted on the server, a page at a time. */
+  private serverSeries(): Observable<SeriesSummary[]> {
+    return new Observable<SeriesSummary[]>(subscriber => {
+      const queries = combineLatest([
+        this.searchTerm$.pipe(debounceTime(250), map(search => search.trim()), distinctUntilChanged()),
+        this.statusFilter$,
+        this.sortBy$
+      ]).subscribe(([search, status, sort]) => this.loadFirstPage({search, status, sort}));
+      const series = this.pagedSeries$.subscribe(subscriber);
+      return () => {
+        queries.unsubscribe();
+        series.unsubscribe();
+        this.pageRequest?.unsubscribe();
+        this.pageRequest = null;
+        this.pagedQuery = null;
+      };
+    });
+  }
+
+  private loadFirstPage(query: SeriesQuery): void {
+    this.pagedQuery = query;
+    this.pageRequest?.unsubscribe();
+    this.pageRequest = this.seriesBrowse.page(query, 0, SeriesBrowserComponent.PAGE_SIZE).subscribe(result => {
+      this.pageRequest = null;
+      this.pagedTotal = result.total;
+      this.pagedSeries$.next(result.series);
+    });
+  }
+
+  /** Loads the next page when the grid shows the last loaded series. */
+  onScrollEnd(event: IPageInfo): void {
+    const loaded = this.pagedSeries$.value;
+    if (!this.paged || this.pageRequest || !this.pagedQuery || loaded.length >= this.pagedTotal) return;
+    if (event.endIndex < loaded.length - 12) return;
+    const query = this.pagedQuery;
+    const page = Math.floor(loaded.length / SeriesBrowserComponent.PAGE_SIZE);
+    this.pageRequest = this.seriesBrowse.page(query, page, SeriesBrowserComponent.PAGE_SIZE).subscribe(result => {
+      this.pageRequest = null;
+      if (query !== this.pagedQuery) return;
+      this.pagedTotal = result.total;
+      const known = new Set(this.pagedSeries$.value.map(series => series.key));
+      this.pagedSeries$.next([...this.pagedSeries$.value, ...result.series.filter(series => !known.has(series.key))]);
+    });
+  }
+
+  /** Worked out from the whole library, loaded in the browser. */
+  private loadedSeries(): Observable<SeriesSummary[]> {
+    return combineLatest([
       this.seriesDataService.allSeries$,
       this.searchTerm$,
       this.statusFilter$,
@@ -166,7 +235,9 @@ export class SeriesBrowserComponent implements OnInit {
   }
 
   navigateToSeries(series: SeriesSummary): void {
-    this.router.navigate(['/series', series.name], {queryParams: {key: series.key}});
+    // When paged, a book of the series too, which finds it even if the page groups the books differently.
+    const book = this.paged ? series.coverBooks[0]?.id : undefined;
+    this.router.navigate(['/series', series.name], {queryParams: book ? {key: series.key, book} : {key: series.key}});
   }
 
   private applyStatusFilter(series: SeriesSummary[], filterValue: string): SeriesSummary[] {

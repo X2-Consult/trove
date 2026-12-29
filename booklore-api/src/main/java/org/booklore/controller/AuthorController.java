@@ -5,10 +5,12 @@ import org.booklore.model.dto.AuthorDetails;
 import org.booklore.model.dto.AuthorSearchResult;
 import org.booklore.model.dto.AuthorSummary;
 import org.booklore.model.dto.CoverImage;
+import org.booklore.model.dto.browse.AuthorBookStats;
 import org.booklore.model.dto.request.AuthorMatchRequest;
 import org.booklore.model.dto.request.AuthorUpdateRequest;
 import org.booklore.service.AuthorMetadataService;
 import org.booklore.service.AuthorService;
+import org.booklore.service.browse.AuthorStatsService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -33,12 +35,22 @@ public class AuthorController {
 
     private final AuthorService authorService;
     private final AuthorMetadataService authorMetadataService;
+    private final AuthorStatsService authorStatsService;
 
     @Operation(summary = "Get all authors", description = "Retrieve all authors with book counts.")
     @ApiResponse(responseCode = "200", description = "Authors returned successfully")
     @GetMapping
     public ResponseEntity<List<AuthorSummary>> getAllAuthors() {
         return ResponseEntity.ok(authorMetadataService.getAllAuthors());
+    }
+
+    @Operation(summary = "Author book figures", description = "For each author name on the books you can see (in lower case): the libraries "
+            + "and genres of their books, how many books, how many you have read and are reading, how many series, when a book was last added "
+            + "and when you last read one, and your ratings' sum and count.")
+    @ApiResponse(responseCode = "200", description = "Figures returned")
+    @GetMapping("/stats")
+    public ResponseEntity<List<AuthorBookStats>> getAuthorStats() {
+        return ResponseEntity.ok(authorStatsService.stats());
     }
 
     @Operation(summary = "Find author by name", description = "Find an author by exact name (case-insensitive).")

@@ -1,5 +1,5 @@
 <ng-container *transloco="let t; prefix: 'seriesBrowser'">
-  @if ((bookState$ | async)?.loaded === false) {
+  @if ((filteredSeries$ | async) === null) {
     <div class="loading-state">
       <p-progressSpinner
         [style]="{'width': '60px', 'height': '60px'}"
@@ -10,7 +10,7 @@
     </div>
   }
 
-  @if ((bookState$ | async)?.loaded === true) {
+  @if (filteredSeries$ | async; as seriesList) {
     <div class="browse-header">
       <h2 class="browse-title">{{ t('browseAllSeries') }}</h2>
 
@@ -70,33 +70,32 @@
       </div>
     </div>
 
-    @if (filteredSeries$ | async; as seriesList) {
-      @if (seriesList.length === 0) {
-        <div class="empty-state">
-          <i class="pi pi-list empty-icon"></i>
-          <p>{{ t('noSeriesFound') }}</p>
+    @if (seriesList.length === 0) {
+      <div class="empty-state">
+        <i class="pi pi-list empty-icon"></i>
+        <p>{{ t('noSeriesFound') }}</p>
+      </div>
+    } @else {
+      <virtual-scroller
+        #scroll
+        [items]="seriesList"
+        (vsEnd)="onScrollEnd($event)"
+        class="virtual-scroller">
+        <div class="series-grid"
+          #container
+          [ngStyle]="{'grid-template-columns': 'repeat(auto-fill, minmax(' + gridColumnMinWidth + ', 1fr))'}">
+          @for (series of scroll.viewPortItems; track series.key) {
+            <div class="virtual-scroller-item"
+              [ngStyle]="{width: cardWidth + 'px', height: cardHeight + 'px'}"
+              [style.--card-scale]="seriesScaleService.scaleFactor">
+              <app-series-card
+                [series]="series"
+                (cardClick)="navigateToSeries($event)">
+              </app-series-card>
+            </div>
+          }
         </div>
-      } @else {
-        <virtual-scroller
-          #scroll
-          [items]="seriesList"
-          class="virtual-scroller">
-          <div class="series-grid"
-            #container
-            [ngStyle]="{'grid-template-columns': 'repeat(auto-fill, minmax(' + gridColumnMinWidth + ', 1fr))'}">
-            @for (series of scroll.viewPortItems; track series.key) {
-              <div class="virtual-scroller-item"
-                [ngStyle]="{width: cardWidth + 'px', height: cardHeight + 'px'}"
-                [style.--card-scale]="seriesScaleService.scaleFactor">
-                <app-series-card
-                  [series]="series"
-                  (cardClick)="navigateToSeries($event)">
-                </app-series-card>
-              </div>
-            }
-          </div>
-        </virtual-scroller>
-      }
+      </virtual-scroller>
     }
   }
 </ng-container>

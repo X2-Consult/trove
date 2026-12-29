@@ -7,7 +7,7 @@ import {MessageService, PrimeTemplate} from 'primeng/api';
 import {filter, take, takeUntil} from 'rxjs/operators';
 import {Subject} from 'rxjs';
 
-import {BookService} from '../../../features/book/service/book.service';
+import {BookBrowseService} from '../../../features/book/service/book-browse.service';
 import {Book} from '../../../features/book/model/book.model';
 import {FileMoveRequest, FileOperationsService} from '../../service/file-operations.service';
 import {LibraryService} from "../../../features/book/service/library.service";
@@ -43,7 +43,7 @@ interface FilePreview {
 export class FileMoverComponent implements OnDestroy {
   private config = inject(DynamicDialogConfig);
   ref = inject(DynamicDialogRef);
-  private bookService = inject(BookService);
+  private bookBrowse = inject(BookBrowseService);
   private libraryService = inject(LibraryService);
   private fileOperationsService = inject(FileOperationsService);
   private messageService = inject(MessageService);
@@ -72,9 +72,12 @@ export class FileMoverComponent implements OnDestroy {
 
   constructor() {
     this.bookIds = new Set(this.config.data?.bookIds ?? []);
-    this.books = this.bookService.getBooksByIdsFromState([...this.bookIds]);
-    this.loadAvailableLibraries();
-    this.loadDefaultPattern();
+    // Selected books that aren't loaded (the library is paged) come from the server.
+    this.bookBrowse.booksByIds([...this.bookIds]).pipe(takeUntil(this.destroy$)).subscribe(books => {
+      this.books = books;
+      this.loadAvailableLibraries();
+      this.loadDefaultPattern();
+    });
   }
 
   ngOnDestroy(): void {

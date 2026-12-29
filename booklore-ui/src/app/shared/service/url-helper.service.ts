@@ -163,10 +163,14 @@ export class UrlHelperService {
     return this.router.createUrlTree([`/${baseUrl}/book/${book.id}`], undefined);
   }
 
-  /** The series key of a book, which tells same-name series apart (series-grouping.ts). */
+  /**
+   * The series key of a book, which tells same-name series apart (series-grouping.ts). Only known
+   * when the whole library is loaded: some of a series' books can't say which series it is.
+   */
   seriesKeyOf(bookId: number | undefined): string | null {
-    const books = this.bookStateService.getCurrentBookState().books;
-    if (!books || bookId == null) return null;
+    const state = this.bookStateService.getCurrentBookState();
+    const books = state.books;
+    if (!state.loaded || !books || bookId == null) return null;
     if (this.seriesKeys.books !== books) {
       const keys = new Map<number, string>();
       for (const group of groupSeries(books)) {
@@ -177,11 +181,21 @@ export class UrlHelperService {
     return this.seriesKeys.keys.get(bookId) ?? null;
   }
 
+  /**
+   * What tells the series page which of the same-name series a book is in: the series key, or the
+   * book itself when the library is paged.
+   */
+  seriesQueryParams(bookId: number | undefined): Record<string, string | number> | undefined {
+    if (bookId == null) return undefined;
+    const key = this.seriesKeyOf(bookId);
+    return key ? {key} : {book: bookId};
+  }
+
   /** The page of the series a book is in. */
   seriesUrl(book: Book) {
-    const key = this.seriesKeyOf(book.id);
+    const queryParams = this.seriesQueryParams(book.id);
     return this.router.createUrlTree(['/series', encodeURIComponent(book.metadata?.seriesName ?? '')],
-      key ? {queryParams: {key}} : undefined);
+      queryParams ? {queryParams} : undefined);
   }
 
   filterBooksBy(filterKey: string, filterValue: string) {

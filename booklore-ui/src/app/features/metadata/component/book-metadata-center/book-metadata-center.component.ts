@@ -106,7 +106,7 @@ export class BookMetadataCenterComponent implements OnInit, OnDestroy {
       filter((bookId): bookId is number => bookId != null),
       distinctUntilChanged(),
       switchMap(bookId =>
-        this.bookService.bookState$.pipe(
+        this.bookService.bookStateWith(bookId).pipe(
           map(state => state.books?.find(b => b.id === bookId)),
           filter((book): book is Book => !!book && !!book.metadata),
           distinctUntilChanged(),

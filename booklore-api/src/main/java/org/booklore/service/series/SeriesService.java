@@ -34,9 +34,19 @@ public class SeriesService {
     /** How many series these books make up, worked out as {@link #getSeries} does. */
     @Transactional(readOnly = true)
     public int countSeries(Set<Long> bookIds) {
+        return seriesOf(bookIds).groups().size();
+    }
+
+    /** The series these books make up, and the books' series details (authors in order). */
+    public record Grouped(List<SeriesGrouping.Group> groups, Map<Long, SeriesGrouping.Member> members) {
+    }
+
+    /** The series these books make up, worked out as {@link #getSeries} does. */
+    @Transactional(readOnly = true)
+    public Grouped seriesOf(Set<Long> bookIds) {
         Map<Long, SeriesGrouping.Member> members = members(null);
         members.keySet().retainAll(bookIds);
-        return SeriesGrouping.group(members.values()).size();
+        return new Grouped(SeriesGrouping.group(members.values()), members);
     }
 
     /** The series with this key among those {@code user} can see, or null. */

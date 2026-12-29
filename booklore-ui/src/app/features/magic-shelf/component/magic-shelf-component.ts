@@ -21,6 +21,8 @@ import {UserService} from "../../settings/user-management/user.service";
 import {IconDisplayComponent} from '../../../shared/components/icon-display/icon-display.component';
 import {Tooltip} from 'primeng/tooltip';
 import {BookService} from '../../book/service/book.service';
+import {BookBrowseService} from '../../book/service/book-browse.service';
+import {LibraryPagingService} from '../../book/service/library-paging.service';
 import {ShelfService} from '../../book/service/shelf.service';
 import {Shelf} from '../../book/model/shelf.model';
 import {TranslocoDirective, TranslocoService} from '@jsverse/transloco';
@@ -485,6 +487,8 @@ export class MagicShelfComponent implements OnInit {
   libraryService = inject(LibraryService);
   shelfService = inject(ShelfService);
   bookService = inject(BookService);
+  private bookBrowse = inject(BookBrowseService);
+  private libraryPaging = inject(LibraryPagingService);
   magicShelfService = inject(MagicShelfService);
   ref = inject(DynamicDialogRef);
   messageService = inject(MessageService);
@@ -503,23 +507,30 @@ export class MagicShelfComponent implements OnInit {
     const id = this.config?.data?.id;
     this.editMode = !!this.config?.data?.editMode;
 
-    // Load available categories from book metadata
-    this.bookService.bookState$.subscribe(state => {
-      if (state.loaded && state.books) {
-        // Extract unique categories from all books
-        const categoriesSet = new Set<string>();
-        state.books.forEach(book => {
-          if (book.metadata?.categories) {
-            book.metadata.categories.forEach(cat => categoriesSet.add(cat));
-          }
-        });
+    // Load available categories from book metadata: the server's genre facet when the library is paged
+    if (this.libraryPaging.isEnabled()) {
+      this.bookBrowse.allFacetValues('genre').subscribe(categories => {
+        this.categoryOptions = [...new Set(categories)].map(cat => ({label: cat, value: cat}))
+          .sort((a, b) => a.label.localeCompare(b.label));
+      });
+    } else {
+      this.bookService.bookState$.subscribe(state => {
+        if (state.loaded && state.books) {
+          // Extract unique categories from all books
+          const categoriesSet = new Set<string>();
+          state.books.forEach(book => {
+            if (book.metadata?.categories) {
+              book.metadata.categories.forEach(cat => categoriesSet.add(cat));
+            }
+          });
 
-        this.categoryOptions = Array.from(categoriesSet).map(cat => ({
-          label: cat,
-          value: cat
-        })).sort((a, b) => a.label.localeCompare(b.label));
-      }
-    });
+          this.categoryOptions = Array.from(categoriesSet).map(cat => ({
+            label: cat,
+            value: cat
+          })).sort((a, b) => a.label.localeCompare(b.label));
+        }
+      });
+    }
 
     if (id) {
       this.shelfId = id;

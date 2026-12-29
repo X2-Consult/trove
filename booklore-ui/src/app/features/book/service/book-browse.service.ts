@@ -1,7 +1,7 @@
 import {inject, Injectable} from '@angular/core';
 import {HttpClient, HttpParams} from '@angular/common/http';
-import {forkJoin, Observable, of} from 'rxjs';
-import {map, tap} from 'rxjs/operators';
+import {EMPTY, forkJoin, Observable, of} from 'rxjs';
+import {expand, map, reduce, tap} from 'rxjs/operators';
 import {API_CONFIG} from '../../../core/config/api-config';
 import {Book} from '../model/book.model';
 import {BookCounts, BrowsePage, BrowseRequest, FacetGroupsResponse, FacetValues} from '../model/browse.model';
@@ -34,14 +34,33 @@ export class BookBrowseService {
     );
   }
 
+  /**
+   * Every matching book, a page of the largest size at a time, for a page that shows all of them
+   * (such as an author's books). With no sort, in ID order; don't give a random one, or the pages won't fit together.
+   */
+  allBooks(request: BrowseRequest): Observable<Book[]> {
+    return this.page(request, 0, MAX_BROWSE_PAGE_SIZE).pipe(
+      expand((result, index) => {
+        const loaded = (index + 1) * MAX_BROWSE_PAGE_SIZE;
+        return loaded < result.page.totalElements && result.content.length > 0
+          ? this.page(request, index + 1, MAX_BROWSE_PAGE_SIZE)
+          : EMPTY;
+      }),
+      reduce((books, result) => books.concat(result.content), [] as Book[])
+    );
+  }
+
   /** Every matching book id, in order, for selecting across pages. */
   ids(request: BrowseRequest): Observable<number[]> {
     return this.http.get<number[]>(`${this.url}/ids`, {params: this.params(request)});
   }
 
   /** One facet's values and counts, scoped by the request; `search` narrows a facet of names. */
-  facet(name: string, request: BrowseRequest, search?: string, size = 100): Observable<FacetValues> {
+  facet(name: string, request: BrowseRequest, search?: string, size = 100, page = 0): Observable<FacetValues> {
     let params = this.params(request).set('size', size);
+    if (page > 0) {
+      params = params.set('page', page);
+    }
     if (search?.trim()) {
       params = params.set('search', search.trim());
     }
@@ -62,6 +81,16 @@ export class BookBrowseService {
           hasMore
         };
       })
+    );
+  }
+
+  /** Every value of a facet among the books the user can see, for a list to choose from. */
+  allFacetValues(name: string): Observable<string[]> {
+    return this.facet(name, {facets: []}, undefined, MAX_BROWSE_PAGE_SIZE).pipe(
+      expand((result, index) => result.hasMore && result.values.length > 0
+        ? this.facet(name, {facets: []}, undefined, MAX_BROWSE_PAGE_SIZE, index + 1)
+        : EMPTY),
+      reduce((values, result) => values.concat(result.values.map(v => v.value)), [] as string[])
     );
   }
 

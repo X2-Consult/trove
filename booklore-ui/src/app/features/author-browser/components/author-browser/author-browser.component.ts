@@ -2,7 +2,7 @@ import {Component, HostListener, inject, OnDestroy, OnInit, ViewChild} from '@an
 import {AsyncPipe, NgStyle} from '@angular/common';
 import {FormsModule} from '@angular/forms';
 import {combineLatest, Observable, BehaviorSubject, Subscription} from 'rxjs';
-import {filter, map} from 'rxjs/operators';
+import {filter, map, switchMap} from 'rxjs/operators';
 import {ProgressSpinner} from 'primeng/progressspinner';
 import {InputText} from 'primeng/inputtext';
 import {Select} from 'primeng/select';
@@ -16,7 +16,7 @@ import {VirtualScrollerComponent, VirtualScrollerModule} from '@iharbeck/ngx-vir
 import {BookBrowserScrollService} from '../../../book/components/book-browser/book-browser-scroll.service';
 import {MessageService} from 'primeng/api';
 import {AuthorService} from '../../service/author.service';
-import {AuthorSummary, EnrichedAuthor, AuthorFilters, DEFAULT_AUTHOR_FILTERS} from '../../model/author.model';
+import {AuthorBookStats, AuthorSummary, EnrichedAuthor, AuthorFilters, DEFAULT_AUTHOR_FILTERS} from '../../model/author.model';
 import {AuthorCardComponent} from '../author-card/author-card.component';
 import {AuthorScalePreferenceService} from '../../service/author-scale-preference.service';
 import {AuthorSelectionService, AuthorCheckboxClickEvent} from '../../service/author-selection.service';
@@ -25,6 +25,7 @@ import {ActivatedRoute, NavigationStart, Router} from '@angular/router';
 import {UserService} from '../../../settings/user-management/user.service';
 import {BookService} from '../../../book/service/book.service';
 import {Book, ReadStatus} from '../../../book/model/book.model';
+import {LibraryPagingService} from '../../../book/service/library-paging.service';
 
 type SortDirection = 'asc' | 'desc';
 
@@ -81,6 +82,7 @@ export class AuthorBrowserComponent implements OnInit, OnDestroy {
 
   private authorService = inject(AuthorService);
   private bookService = inject(BookService);
+  private libraryPaging = inject(LibraryPagingService);
   private messageService = inject(MessageService);
   private pageTitle = inject(PageTitleService);
   private scrollService = inject(BookBrowserScrollService);
@@ -185,14 +187,11 @@ export class AuthorBrowserComponent implements OnInit, OnDestroy {
     this.subscriptions.push(
       combineLatest([
         this.allAuthors$,
-        this.bookService.bookState$.pipe(
-          filter(state => state.loaded && !!state.books),
-          map(state => state.books || [])
-        )
-      ]).subscribe(([authors, books]) => {
+        this.authorBookStats()
+      ]).subscribe(([authors, stats]) => {
         this.booksLoaded = true;
         this.updateLoading();
-        const enriched = this.enrichAuthors(authors, books);
+        const enriched = this.enrichAuthors(authors, stats);
         this.updateDynamicFilterOptions(enriched);
         this.enrichedAuthors$.next(enriched);
       })
@@ -423,61 +422,26 @@ export class AuthorBrowserComponent implements OnInit, OnDestroy {
     ];
   }
 
-  private enrichAuthors(authors: AuthorSummary[], books: Book[]): EnrichedAuthor[] {
-    const booksByAuthor = new Map<string, Book[]>();
-    for (const book of books) {
-      if (book.metadata?.authors) {
-        for (const authorName of book.metadata.authors) {
-          const key = authorName.toLowerCase();
-          let list = booksByAuthor.get(key);
-          if (!list) {
-            list = [];
-            booksByAuthor.set(key, list);
-          }
-          list.push(book);
-        }
-      }
-    }
+  /** Each author name's book figures: from the server when the library is paged, else from the loaded books. */
+  private authorBookStats(): Observable<Map<string, AuthorBookStats>> {
+    return this.libraryPaging.enabled$.pipe(
+      switchMap(paged => paged
+        ? this.authorService.getAuthorStats().pipe(map(stats => new Map(stats.map(s => [s.name, s]))))
+        : this.bookService.bookState$.pipe(
+          filter(state => state.loaded && !!state.books),
+          map(state => statsFromBooks(state.books || []))))
+    );
+  }
 
+  private enrichAuthors(authors: AuthorSummary[], stats: Map<string, AuthorBookStats>): EnrichedAuthor[] {
     return authors.map(author => {
-      const authorBooks = booksByAuthor.get(author.name.toLowerCase()) || [];
+      const s = stats.get(author.name.toLowerCase());
+      const totalBooks = s?.bookCount ?? 0;
+      const readCount = s?.readCount ?? 0;
+      const inProgressCount = s?.inProgressCount ?? 0;
+      const seriesCount = s?.seriesCount ?? 0;
+      const ratingCount = s?.ratingCount ?? 0;
 
-      const libraryIds = new Set<number>();
-      const libraryNameSet = new Set<string>();
-      const categorySet = new Set<string>();
-      const seriesSet = new Set<string>();
-      let latestAddedOn: string | null = null;
-      let lastReadTime: string | null = null;
-      let readCount = 0;
-      let inProgressCount = 0;
-      let ratingSum = 0;
-      let ratingCount = 0;
-
-      for (const book of authorBooks) {
-        libraryIds.add(book.libraryId);
-        if (book.libraryName) libraryNameSet.add(book.libraryName);
-
-        if (book.metadata?.categories) {
-          for (const cat of book.metadata.categories) categorySet.add(cat);
-        }
-        if (book.metadata?.seriesName) {
-          seriesSet.add(book.metadata.seriesName.toLowerCase());
-        }
-        if (book.addedOn && (!latestAddedOn || book.addedOn > latestAddedOn)) {
-          latestAddedOn = book.addedOn;
-        }
-        if (book.lastReadTime && (!lastReadTime || book.lastReadTime > lastReadTime)) {
-          lastReadTime = book.lastReadTime;
-        }
-        if (book.readStatus === ReadStatus.READ) readCount++;
-        if (book.readStatus === ReadStatus.READING || book.readStatus === ReadStatus.RE_READING) inProgressCount++;
-        if (book.personalRating != null) {
-          ratingSum += book.personalRating;
-          ratingCount++;
-        }
-      }
-
-      const totalBooks = authorBooks.length;
       let readStatus: EnrichedAuthor['readStatus'] = 'unread';
       if (totalBooks > 0) {
         if (readCount === totalBooks) {
@@ -491,16 +455,16 @@ export class AuthorBrowserComponent implements OnInit, OnDestroy {
 
       return {
         ...author,
-        libraryIds,
-        libraryNames: [...libraryNameSet].sort(),
-        categories: [...categorySet].sort(),
+        libraryIds: new Set(s?.libraryIds ?? []),
+        libraryNames: s?.libraryNames ?? [],
+        categories: s?.categories ?? [],
         readStatus,
-        hasSeries: seriesSet.size > 0,
-        seriesCount: seriesSet.size,
-        latestAddedOn,
-        lastReadTime,
+        hasSeries: seriesCount > 0,
+        seriesCount,
+        latestAddedOn: s?.latestAddedOn ?? null,
+        lastReadTime: s?.lastReadTime ?? null,
         readingProgress: totalBooks > 0 ? Math.round((readCount / totalBooks) * 100) : 0,
-        avgPersonalRating: ratingCount > 0 ? ratingSum / ratingCount : null
+        avgPersonalRating: ratingCount > 0 ? s!.ratingSum / ratingCount : null
       };
     });
   }
@@ -624,4 +588,65 @@ export class AuthorBrowserComponent implements OnInit, OnDestroy {
         return sorted;
     }
   }
+}
+
+/** The author browser's figures for each author name (lower case), from the loaded books. */
+function statsFromBooks(books: Book[]): Map<string, AuthorBookStats> {
+  const booksByAuthor = new Map<string, Book[]>();
+  for (const book of books) {
+    for (const authorName of book.metadata?.authors ?? []) {
+      const key = authorName.toLowerCase();
+      let list = booksByAuthor.get(key);
+      if (!list) {
+        list = [];
+        booksByAuthor.set(key, list);
+      }
+      list.push(book);
+    }
+  }
+
+  const stats = new Map<string, AuthorBookStats>();
+  for (const [name, authorBooks] of booksByAuthor) {
+    const libraryIds = new Set<number>();
+    const libraryNames = new Set<string>();
+    const categories = new Set<string>();
+    const series = new Set<string>();
+    let latestAddedOn: string | null = null;
+    let lastReadTime: string | null = null;
+    let readCount = 0;
+    let inProgressCount = 0;
+    let ratingSum = 0;
+    let ratingCount = 0;
+
+    for (const book of authorBooks) {
+      libraryIds.add(book.libraryId);
+      if (book.libraryName) libraryNames.add(book.libraryName);
+      for (const category of book.metadata?.categories ?? []) categories.add(category);
+      if (book.metadata?.seriesName) series.add(book.metadata.seriesName.toLowerCase());
+      if (book.addedOn && (!latestAddedOn || book.addedOn > latestAddedOn)) latestAddedOn = book.addedOn;
+      if (book.lastReadTime && (!lastReadTime || book.lastReadTime > lastReadTime)) lastReadTime = book.lastReadTime;
+      if (book.readStatus === ReadStatus.READ) readCount++;
+      if (book.readStatus === ReadStatus.READING || book.readStatus === ReadStatus.RE_READING) inProgressCount++;
+      if (book.personalRating != null) {
+        ratingSum += book.personalRating;
+        ratingCount++;
+      }
+    }
+
+    stats.set(name, {
+      name,
+      libraryIds: [...libraryIds],
+      libraryNames: [...libraryNames].sort(),
+      categories: [...categories].sort(),
+      bookCount: authorBooks.length,
+      readCount,
+      inProgressCount,
+      seriesCount: series.size,
+      latestAddedOn,
+      lastReadTime,
+      ratingSum,
+      ratingCount
+    });
+  }
+  return stats;
 }

@@ -2,7 +2,7 @@ import {Component, ElementRef, HostListener, inject, OnDestroy, OnInit, ViewChil
 import {ActivatedRoute, Router} from '@angular/router';
 import {CommonModule} from '@angular/common';
 import {forkJoin, Subject} from 'rxjs';
-import {debounceTime, filter, first, map, switchMap, takeUntil, timeout} from 'rxjs/operators';
+import {debounceTime, map, switchMap, takeUntil, timeout} from 'rxjs/operators';
 import {PageTitleService} from "../../../shared/service/page-title.service";
 import {CbxReaderService} from '../../book/service/cbx-reader.service';
 import {BookService} from '../../book/service/book.service';
@@ -10,7 +10,6 @@ import {CbxBackgroundColor, CbxFitMode, CbxMagnifierLensSize, CbxMagnifierZoom, 
 import {MessageService} from 'primeng/api';
 import {TranslocoService, TranslocoPipe} from '@jsverse/transloco';
 import {Book, BookSetting, BookType} from '../../book/model/book.model';
-import {BookState} from '../../book/model/state/book-state.model';
 import {ProgressSpinner} from 'primeng/progressspinner';
 import {FormsModule} from "@angular/forms";
 import {ReadingSessionService} from '../../../shared/service/reading-session.service';
@@ -1210,22 +1209,10 @@ export class CbxReaderComponent implements OnInit, OnDestroy {
   }
 
   private loadSeriesNavigationAsync(book: Book): void {
-    this.bookService.bookState$.pipe(
-      filter((state: BookState) => state.loaded),
-      first(),
+    // Waits for the whole library only when it isn't paged.
+    this.bookService.getBooksInSeries(book.id).pipe(
       timeout(10000)
     ).subscribe({
-      next: () => {
-        this.loadSeriesNavigation(book);
-      },
-      error: (err) => {
-        console.warn('[SeriesNav] BookService state loading timed out or failed, series navigation will be disabled:', err);
-      }
-    });
-  }
-
-  private loadSeriesNavigation(book: Book): void {
-    this.bookService.getBooksInSeries(book.id).subscribe({
       next: (seriesBooks) => {
         const sortedBySeriesNumber = this.sortBooksBySeriesNumber(seriesBooks);
         const currentBookIndex = sortedBySeriesNumber.findIndex(b => b.id === book.id);
@@ -1245,7 +1232,7 @@ export class CbxReaderComponent implements OnInit, OnDestroy {
         this.footerService.setHasSeries(true);
       },
       error: (err) => {
-        console.error('[SeriesNav] Failed to load series information:', err);
+        console.warn('[SeriesNav] Series information failed to load or timed out, series navigation will be disabled:', err);
       }
     });
   }

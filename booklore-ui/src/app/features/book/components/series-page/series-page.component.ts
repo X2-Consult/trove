@@ -5,7 +5,7 @@ import {BookPagerComponent} from '../../../../shared/components/book-pager/book-
 import {Button} from "primeng/button";
 import {ActivatedRoute, Router} from "@angular/router";
 import {AsyncPipe, DecimalPipe, KeyValuePipe, NgClass, NgStyle} from "@angular/common";
-import {filter, finalize, map, switchMap, tap} from "rxjs/operators";
+import {filter, finalize, map, shareReplay, switchMap, tap} from "rxjs/operators";
 import {combineLatest, Observable, Subscription} from "rxjs";
 import {Book, BookType, ReadStatus} from "../../model/book.model";
 import {BookService} from "../../service/book.service";
@@ -20,6 +20,9 @@ import {DynamicDialogRef} from "primeng/dynamicdialog";
 import {ConfirmationService, MenuItem, MessageService} from "primeng/api";
 import {groupSeries, normalizeSeriesName, SeriesGroup} from "../../../../shared/util/series-grouping";
 import {SeriesGroupService} from "../../../series-browser/service/series-group.service";
+import {SeriesBrowseService} from "../../../series-browser/service/series-browse.service";
+import {LibraryPagingService} from "../../service/library-paging.service";
+import {BookStateService} from "../../service/book-state.service";
 import {UserService} from "../../../settings/user-management/user.service";
 import {BookMenuService} from "../../service/book-menu.service";
 import {LoadingService} from "../../../../core/services/loading.service";
@@ -146,6 +149,9 @@ export class SeriesPageComponent implements OnDestroy, AfterViewChecked {
   currentBooks: Book[] = [];
   currentSeries: SeriesGroup | null = null;
   private seriesGroupService = inject(SeriesGroupService);
+  private seriesBrowse = inject(SeriesBrowseService);
+  private libraryPaging = inject(LibraryPagingService);
+  private bookStateService = inject(BookStateService);
   private userSub: Subscription;
 
   // Menu items
@@ -157,9 +163,21 @@ export class SeriesPageComponent implements OnDestroy, AfterViewChecked {
     map((name) => decodeURIComponent(name))
   );
 
-  booksInSeries$: Observable<Book[]> = this.bookService.bookState$.pipe(
-    filter((state) => state.loaded && !!state.books),
-    map((state) => state.books || [])
+  /**
+   * Books to find this page's series among. When the library is paged, the books with this series
+   * name come from the server, then from the book state, which keeps them up to date.
+   */
+  booksInSeries$: Observable<Book[]> = this.libraryPaging.enabled$.pipe(
+    switchMap((paged) => paged
+      ? this.seriesParam$.pipe(
+        switchMap((name) => this.seriesBrowse.booksNamed(name)),
+        switchMap(() => this.bookStateService.bookState$),
+        map((state) => state.books || []))
+      : this.bookService.bookState$.pipe(
+        filter((state) => state.loaded && !!state.books),
+        map((state) => state.books || []))),
+    // One request for the page's many streams.
+    shareReplay({bufferSize: 1, refCount: true})
   );
 
   /** Every series with this page's name: usually one, more when different authors share it. */
@@ -171,12 +189,14 @@ export class SeriesPageComponent implements OnDestroy, AfterViewChecked {
       groupSeries(books.filter((b) => normalizeSeriesName(b.metadata?.seriesName) === seriesName)))
   );
 
-  /** The series shown: the one the link's key names, else the first with this name. */
+  /** The series shown: the one the link's key names, or that has the link's book, else the first with this name. */
   currentSeries$: Observable<SeriesGroup | null> = combineLatest([
     this.sameNameSeries$,
-    this.route.queryParamMap.pipe(map((params) => params.get('key'))),
+    this.route.queryParamMap.pipe(map((params) => ({key: params.get('key'), book: Number(params.get('book'))}))),
   ]).pipe(
-    map(([groups, key]) => groups.find((g) => g.key === key) ?? groups[0] ?? null),
+    map(([groups, link]) => groups.find((g) => g.key === link.key)
+      ?? groups.find((g) => link.book && g.books.some((b) => b.id === link.book))
+      ?? groups[0] ?? null),
     tap(group => this.currentSeries = group)
   );
 

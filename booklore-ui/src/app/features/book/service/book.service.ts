@@ -1,7 +1,7 @@
 import {inject, Injectable} from '@angular/core';
-import {first, from, Observable, of, throwError} from 'rxjs';
+import {concat, EMPTY, first, forkJoin, from, Observable, of, throwError} from 'rxjs';
 import {HttpClient, HttpParams} from '@angular/common/http';
-import {catchError, concatMap, distinctUntilChanged, filter, finalize, map, reduce, shareReplay, tap} from 'rxjs/operators';
+import {catchError, concatMap, distinctUntilChanged, filter, finalize, ignoreElements, map, reduce, shareReplay, tap} from 'rxjs/operators';
 import {Book, BookDeletionResponse, BookRecommendation, BookSetting, BookStatusUpdateResponse, BookType, CreatePhysicalBookRequest, PersonalRatingUpdateResponse, ReadStatus} from '../model/book.model';
 import {BookState} from '../model/state/book-state.model';
 import {API_CONFIG} from '../../../core/config/api-config';
@@ -14,6 +14,8 @@ import {BookStateService} from './book-state.service';
 import {BookSocketService} from './book-socket.service';
 import {BookPatchService} from './book-patch.service';
 import {TranslocoService} from '@jsverse/transloco';
+import {LibraryPagingService} from './library-paging.service';
+import {SeriesBrowseService} from '../../series-browser/service/series-browse.service';
 
 /** Books deleted per request; keeps the id list in the URL well under server limits. */
 const DELETE_BATCH_SIZE = 500;
@@ -33,6 +35,8 @@ export class BookService {
   private bookSocketService = inject(BookSocketService);
   private bookPatchService = inject(BookPatchService);
   private readonly t = inject(TranslocoService);
+  private readonly libraryPaging = inject(LibraryPagingService);
+  private readonly seriesBrowse = inject(SeriesBrowseService);
 
   private loading$: Observable<Book[]> | null = null;
 
@@ -70,6 +74,28 @@ export class BookService {
       }
     })
   );
+
+  /**
+   * The book state as far as it's loaded, without loading the whole library when it's paged; when
+   * it isn't, the same as bookState$.
+   */
+  knownBookState$(): Observable<BookState> {
+    return this.isPaged() ? this.bookStateService.bookState$ : this.bookState$;
+  }
+
+  /**
+   * The book state with this book in it: when the library is paged, the book comes from the server
+   * if it isn't loaded, and the whole library isn't loaded; when it isn't, the same as bookState$.
+   */
+  bookStateWith(bookId: number): Observable<BookState> {
+    if (!this.isPaged()) return this.bookState$;
+    return concat(this.getBook(bookId).pipe(ignoreElements(), catchError(() => EMPTY)), this.bookStateService.bookState$);
+  }
+
+  /** Paged on the server, with the whole library not loaded (another page may have loaded it). */
+  private isPaged(): boolean {
+    return this.libraryPaging.isEnabled() && !this.bookStateService.getCurrentBookState().loaded;
+  }
 
   getCurrentBookState(): BookState {
     return this.bookStateService.getCurrentBookState();
@@ -157,8 +183,29 @@ export class BookService {
     });
   }
 
+  /**
+   * A book from those loaded, or else from the server (without its description), which is then kept
+   * in the book state. For pages that open a book by id when the whole library isn't loaded.
+   */
+  getBook(bookId: number): Observable<Book> {
+    const known = this.getBookByIdFromState(bookId);
+    if (known) return of(known);
+    return this.getBookByIdFromAPI(bookId, false).pipe(
+      tap(book => this.bookStateService.rememberBooks([book]))
+    );
+  }
+
   getBooksInSeries(bookId: number): Observable<Book[]> {
-    return this.bookStateService.bookState$.pipe(
+    if (this.isPaged()) {
+      // Only this series' name from the server, not the whole library.
+      return this.getBook(bookId).pipe(
+        concatMap(book => book.metadata?.seriesName
+          ? this.seriesBrowse.booksNamed(book.metadata.seriesName).pipe(
+            map(books => findSeriesOfBook(books, bookId)?.books ?? []))
+          : of([]))
+      );
+    }
+    return this.bookState$.pipe(
       filter(state => state.loaded),
       first(),
       map(state => {
@@ -239,6 +286,16 @@ export class BookService {
     );
   }
 
+  /** Of these ISBNs, those a book in the library already has (upper case), asked of the server 1,000 at a time. */
+  existingIsbns(libraryId: number, isbns: string[]): Observable<string[]> {
+    if (isbns.length === 0) return of([]);
+    const requests: Observable<string[]>[] = [];
+    for (let i = 0; i < isbns.length; i += 1000) {
+      requests.push(this.http.post<string[]>(`${this.url}/existing-isbns`, {libraryId, isbns: isbns.slice(i, i + 1000)}));
+    }
+    return forkJoin(requests).pipe(map(found => found.flat()));
+  }
+
   createPhysicalBook(request: CreatePhysicalBookRequest): Observable<Book> {
     return this.http.post<Book>(`${this.url}/physical`, request).pipe(
       tap(newBook => {
@@ -278,15 +335,14 @@ export class BookService {
   /*------------------ Reading & Viewer Settings ------------------*/
 
   readBook(bookId: number, reader?: 'epub-streaming', explicitBookType?: BookType): void {
-    const book = this.bookStateService
-      .getCurrentBookState()
-      .books?.find(b => b.id === bookId);
+    // A book not loaded yet (the library is paged) comes from the server.
+    this.getBook(bookId).subscribe({
+      next: book => this.openReader(book, reader, explicitBookType),
+      error: () => console.error('Book not found')
+    });
+  }
 
-    if (!book) {
-      console.error('Book not found');
-      return;
-    }
-
+  private openReader(book: Book, reader?: 'epub-streaming', explicitBookType?: BookType): void {
     const bookType: BookType | undefined = explicitBookType ?? book.primaryFile?.bookType;
     const isAlternativeFormat = explicitBookType && explicitBookType !== book.primaryFile?.bookType;
 

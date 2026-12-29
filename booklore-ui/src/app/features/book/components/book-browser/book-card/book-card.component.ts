@@ -686,8 +686,8 @@ export class BookCardComponent implements OnInit, OnChanges, OnDestroy {
     const seriesName = this.book?.metadata?.seriesName;
     if (this.isSeriesCollapsed && seriesName) {
       const encodedSeriesName = encodeURIComponent(seriesName);
-      const key = this.urlHelper.seriesKeyOf(this.book.id);
-      this.router.navigate(['/series', encodedSeriesName], key ? {queryParams: {key}} : undefined);
+      const queryParams = this.urlHelper.seriesQueryParams(this.book.id);
+      this.router.navigate(['/series', encodedSeriesName], queryParams ? {queryParams} : undefined);
     } else {
       this.openBookInfo(this.book);
     }

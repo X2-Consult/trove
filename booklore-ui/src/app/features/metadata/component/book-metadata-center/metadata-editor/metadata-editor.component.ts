@@ -13,6 +13,8 @@ import {ALL_COMIC_METADATA_FIELDS, AUDIOBOOK_METADATA_FIELDS, COMIC_FORM_TO_MODE
 import {FileUpload, FileUploadErrorEvent, FileUploadEvent,} from "primeng/fileupload";
 import {HttpResponse} from "@angular/common/http";
 import {BookService} from "../../../../book/service/book.service";
+import {BookBrowseService} from "../../../../book/service/book-browse.service";
+import {LibraryPagingService} from "../../../../book/service/library-paging.service";
 import {BookMetadataManageService} from "../../../../book/service/book-metadata-manage.service";
 import {ProgressSpinner} from "primeng/progressspinner";
 import {Tooltip} from "primeng/tooltip";
@@ -74,6 +76,10 @@ export class MetadataEditorComponent implements OnInit {
 
   private messageService = inject(MessageService);
   private bookService = inject(BookService);
+  private bookBrowse = inject(BookBrowseService);
+  private libraryPaging = inject(LibraryPagingService);
+  /** The library is paged: suggestions come from the server, not from the whole library loaded here. */
+  private serverSuggestions = false;
   private bookMetadataManageService = inject(BookMetadataManageService);
   private taskHelperService = inject(TaskHelperService);
   protected urlHelper = inject(UrlHelperService);
@@ -160,6 +166,10 @@ export class MetadataEditorComponent implements OnInit {
   navigationState$ = this.bookNavigationService.getNavigationState();
 
   filterCategories(event: { query: string }) {
+    if (this.serverSuggestions) {
+      this.suggest('genre', event.query, values => this.filteredCategories = values);
+      return;
+    }
     const query = event.query.toLowerCase();
     this.filteredCategories = this.allCategories.filter((cat) =>
       cat.toLowerCase().includes(query)
@@ -167,6 +177,10 @@ export class MetadataEditorComponent implements OnInit {
   }
 
   filterAuthors(event: { query: string }) {
+    if (this.serverSuggestions) {
+      this.suggest('author', event.query, values => this.filteredAuthors = values);
+      return;
+    }
     const query = event.query.toLowerCase();
     this.filteredAuthors = this.allAuthors.filter((cat) =>
       cat.toLowerCase().includes(query)
@@ -212,6 +226,10 @@ export class MetadataEditorComponent implements OnInit {
   }
 
   filterMoods(event: { query: string }) {
+    if (this.serverSuggestions) {
+      this.suggest('mood', event.query, values => this.filteredMoods = values);
+      return;
+    }
     const query = event.query.toLowerCase();
     this.filteredMoods = this.allMoods.filter((mood) =>
       mood.toLowerCase().includes(query)
@@ -219,6 +237,10 @@ export class MetadataEditorComponent implements OnInit {
   }
 
   filterTags(event: { query: string }) {
+    if (this.serverSuggestions) {
+      this.suggest('tag', event.query, values => this.filteredTags = values);
+      return;
+    }
     const query = event.query.toLowerCase();
     this.filteredTags = this.allTags.filter((tag) =>
       tag.toLowerCase().includes(query)
@@ -226,6 +248,10 @@ export class MetadataEditorComponent implements OnInit {
   }
 
   filterPublishers(event: { query: string }) {
+    if (this.serverSuggestions) {
+      this.suggest('publisher', event.query, values => this.filteredPublishers = values);
+      return;
+    }
     const query = event.query.toLowerCase();
     this.filteredPublishers = this.allPublishers.filter((publisher) =>
       publisher.toLowerCase().includes(query)
@@ -233,6 +259,10 @@ export class MetadataEditorComponent implements OnInit {
   }
 
   filterSeries(event: { query: string }) {
+    if (this.serverSuggestions) {
+      this.suggest('series', event.query, values => this.filteredSeries = values);
+      return;
+    }
     const query = event.query.toLowerCase();
     this.filteredSeries = this.allSeries.filter((seriesName) =>
       seriesName.toLowerCase().includes(query)
@@ -414,6 +444,9 @@ export class MetadataEditorComponent implements OnInit {
   }
 
   private prepareAutoComplete(): void {
+    // Paged: suggestions come from the server as the user types, not from the whole library loaded here.
+    this.serverSuggestions = this.libraryPaging.isEnabled();
+    if (this.serverSuggestions) return;
     this.bookService.bookState$
       .pipe(
         filter((bookState) => bookState.loaded),
@@ -449,6 +482,14 @@ export class MetadataEditorComponent implements OnInit {
         this.allPublishers = Array.from(publishers);
         this.allSeries = Array.from(series);
       });
+  }
+
+  /** Paged: the library's values containing what was typed, most used first. */
+  private suggest(facet: string, query: string, show: (values: string[]) => void): void {
+    this.bookBrowse.facet(facet, {facets: []}, query, 25).subscribe({
+      next: result => show(result.values.map(value => value.title)),
+      error: () => show([])
+    });
   }
 
   private populateFormFromMetadata(metadata: BookMetadata): void {

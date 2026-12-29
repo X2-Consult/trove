@@ -1,8 +1,8 @@
 import {AfterViewChecked, Component, ElementRef, inject, OnInit, ViewChild} from '@angular/core';
 import {ActivatedRoute, Router} from '@angular/router';
 import {AsyncPipe, NgClass, NgStyle} from '@angular/common';
-import {combineLatest, Observable} from 'rxjs';
-import {filter, map} from 'rxjs/operators';
+import {Observable, of} from 'rxjs';
+import {filter, map, switchMap} from 'rxjs/operators';
 import {Tab, TabList, TabPanel, TabPanels, Tabs} from 'primeng/tabs';
 import {ProgressSpinner} from 'primeng/progressspinner';
 import {Button} from 'primeng/button';
@@ -14,6 +14,9 @@ import {Tooltip} from 'primeng/tooltip';
 import {AuthorService} from '../../service/author.service';
 import {AuthorDetails} from '../../model/author.model';
 import {BookService} from '../../../book/service/book.service';
+import {BookBrowseService} from '../../../book/service/book-browse.service';
+import {BookStateService} from '../../../book/service/book-state.service';
+import {LibraryPagingService} from '../../../book/service/library-paging.service';
 import {Book} from '../../../book/model/book.model';
 import {BookCardComponent} from '../../../book/components/book-browser/book-card/book-card.component';
 import {CoverScalePreferenceService} from '../../../book/components/book-browser/cover-scale-preference.service';
@@ -54,6 +57,9 @@ export class AuthorDetailComponent implements OnInit, AfterViewChecked {
   private router = inject(Router);
   private authorService = inject(AuthorService);
   private bookService = inject(BookService);
+  private bookBrowse = inject(BookBrowseService);
+  private bookStateService = inject(BookStateService);
+  private libraryPaging = inject(LibraryPagingService);
   private messageService = inject(MessageService);
   protected coverScalePreferenceService = inject(CoverScalePreferenceService);
   protected bookCardOverlayPreferenceService = inject(BookCardOverlayPreferenceService);
@@ -101,17 +107,6 @@ export class AuthorDetailComponent implements OnInit, AfterViewChecked {
     }
     this.loadAuthor(authorId);
 
-    this.authorBooks$ = this.bookService.bookState$.pipe(
-      filter(state => state.loaded && !!state.books),
-      map(state => {
-        const books = state.books || [];
-        const authorName = this.author?.name?.toLowerCase();
-        if (!authorName) return [];
-        return books.filter(b =>
-          b.metadata?.authors?.some(a => a.toLowerCase() === authorName)
-        );
-      })
-    );
   }
 
   ngAfterViewChecked(): void {
@@ -183,6 +178,27 @@ export class AuthorDetailComponent implements OnInit, AfterViewChecked {
     });
   }
 
+  /**
+   * The author's books, matched by name ignoring case. When the library is paged they come from the
+   * server, then from the book state, which keeps them up to date.
+   */
+  private booksBy(authorName: string): Observable<Book[]> {
+    const name = authorName.toLowerCase();
+    const byAuthor = (books: Book[]) => books.filter(b => b.metadata?.authors?.some(a => a.toLowerCase() === name));
+    return this.libraryPaging.enabled$.pipe(
+      // A blank name can't be a filter; no book lists one anyway.
+      switchMap(paged => paged && !authorName.trim()
+        ? of([])
+        : paged
+        ? this.bookBrowse.allBooks({facets: [`+author:${authorName}`]}).pipe(
+          switchMap(() => this.bookStateService.bookState$),
+          map(state => byAuthor([...(state.books || [])].sort((a, b) => a.id - b.id))))
+        : this.bookService.bookState$.pipe(
+          filter(state => state.loaded && !!state.books),
+          map(state => byAuthor(state.books || []))))
+    );
+  }
+
   private loadAuthor(authorId: number): void {
     this.authorService.getAuthorDetails(authorId).subscribe({
       next: (author) => {
@@ -190,16 +206,7 @@ export class AuthorDetailComponent implements OnInit, AfterViewChecked {
         this.loading = false;
         this.pageTitle.setPageTitle(author.name);
 
-        this.authorBooks$ = this.bookService.bookState$.pipe(
-          filter(state => state.loaded && !!state.books),
-          map(state => {
-            const books = state.books || [];
-            const name = author.name.toLowerCase();
-            return books.filter(b =>
-              b.metadata?.authors?.some(a => a.toLowerCase() === name)
-            );
-          })
-        );
+        this.authorBooks$ = this.booksBy(author.name);
       },
       error: () => {
         this.loading = false;

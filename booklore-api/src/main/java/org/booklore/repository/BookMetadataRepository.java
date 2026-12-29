@@ -35,11 +35,12 @@ public interface BookMetadataRepository extends JpaRepository<BookMetadataEntity
             """)
     List<Object[]> findSeriesRows();
 
-    /** bookId, author name for every book in a series. */
+    /** bookId, author name for every book in a series, each book's authors in their order. */
     @Query("""
             SELECT m.bookId, a.name
             FROM BookMetadataEntity m JOIN m.book b JOIN m.authors a
             WHERE m.seriesName IS NOT NULL AND m.seriesName <> '' AND (b.deleted IS NULL OR b.deleted = false)
+            ORDER BY m.bookId, INDEX(a)
             """)
     List<Object[]> findSeriesAuthorRows();
 

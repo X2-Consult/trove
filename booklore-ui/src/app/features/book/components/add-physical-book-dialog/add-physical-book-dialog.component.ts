@@ -9,11 +9,14 @@ import {Textarea} from 'primeng/textarea';
 import {InputNumber} from 'primeng/inputnumber';
 import {AutoComplete, AutoCompleteCompleteEvent} from 'primeng/autocomplete';
 import {BookService} from '../../service/book.service';
+import {BookBrowseService} from '../../service/book-browse.service';
+import {LibraryPagingService} from '../../service/library-paging.service';
 import {BookMetadataService} from '../../service/book-metadata.service';
 import {LibraryService} from '../../service/library.service';
 import {Library} from '../../model/library.model';
 import {CreatePhysicalBookRequest} from '../../model/book.model';
 import {filter, take} from 'rxjs/operators';
+import {forkJoin} from 'rxjs';
 import {takeUntilDestroyed} from '@angular/core/rxjs-interop';
 import {TranslocoDirective} from '@jsverse/transloco';
 
@@ -38,6 +41,8 @@ export class AddPhysicalBookDialogComponent implements OnInit {
   private dynamicDialogRef = inject(DynamicDialogRef);
   private dialogConfig = inject(DynamicDialogConfig);
   private bookService = inject(BookService);
+  private bookBrowse = inject(BookBrowseService);
+  private libraryPaging = inject(LibraryPagingService);
   private bookMetadataService = inject(BookMetadataService);
   private libraryService = inject(LibraryService);
   private destroyRef = inject(DestroyRef);
@@ -80,6 +85,15 @@ export class AddPhysicalBookDialogComponent implements OnInit {
   }
 
   private prepareAutoComplete(): void {
+    if (this.libraryPaging.isEnabled()) {
+      // The server's facets, not the whole library.
+      forkJoin([this.bookBrowse.allFacetValues('author'), this.bookBrowse.allFacetValues('genre')])
+        .subscribe(([authors, categories]) => {
+          this.allAuthors = [...new Set(authors)];
+          this.allCategories = [...new Set(categories)];
+        });
+      return;
+    }
     this.bookService.bookState$
       .pipe(
         filter((bookState) => bookState.loaded),

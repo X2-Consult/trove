@@ -25,6 +25,7 @@ import org.booklore.model.dto.response.PersonalRatingUpdateResponse;
 import org.booklore.model.enums.ResetProgressType;
 import org.booklore.service.book.BookFileAttachmentService;
 import org.booklore.service.browse.BookCountsService;
+import org.booklore.service.browse.ExistingIsbnService;
 import org.booklore.service.browse.BookSeriesCollapsePageFetcher;
 import org.booklore.service.browse.BrowseService;
 import org.booklore.service.book.BookService;
@@ -77,6 +78,10 @@ public class BookController {
     private final BrowseService<BookEntity, Book> bookBrowse;
     private final BookSeriesCollapsePageFetcher bookSeriesCollapsePageFetcher;
     private final BookCountsService bookCountsService;
+    private final ExistingIsbnService existingIsbnService;
+
+    public record ExistingIsbnsRequest(Long libraryId, List<String> isbns) {
+    }
 
     @InitBinder
     public void initBinder(WebDataBinder binder) {
@@ -219,6 +224,14 @@ public class BookController {
             @Parameter(description = "Set of book IDs to retrieve") @RequestParam Set<Long> ids,
             @Parameter(description = "Include book descriptions in the response") @RequestParam(required = false, defaultValue = "false") boolean withDescription) {
         return ResponseEntity.ok(bookService.getBooksByIds(ids, withDescription));
+    }
+
+    @Operation(summary = "Find ISBNs a library has", description = "Of the given ISBNs (at most 1,000), those that a book you can see in the library "
+            + "has as its ISBN-13 or ISBN-10, in upper case. For skipping books that are already there when importing by ISBN.")
+    @ApiResponse(responseCode = "200", description = "The ISBNs found")
+    @PostMapping("/existing-isbns")
+    public ResponseEntity<Set<String>> getExistingIsbns(@RequestBody ExistingIsbnsRequest request) {
+        return ResponseEntity.ok(existingIsbnService.existing(request.libraryId(), request.isbns()));
     }
 
     @Operation(summary = "Get ComicInfo metadata", description = "Retrieve ComicInfo metadata for a specific book.")

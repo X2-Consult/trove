@@ -33,11 +33,18 @@ export class BookStateService {
     if (books.length === 0) return;
     const current = this.bookStateSubject.value;
     const known = current.books ?? [];
-    const incoming = new Map(books.map(book => [book.id, book]));
-    const merged = known.map(book => incoming.get(book.id) ?? book);
-    const knownIds = new Set(known.map(book => book.id));
+    const knownById = new Map(known.map(book => [book.id, book]));
+    // A copy the same as the one kept changes nothing: the kept one stays, and if every book is
+    // unchanged the state isn't emitted, so pages that reload on a changed book don't loop.
+    const incoming = new Map<number, Book>();
     for (const book of books) {
-      if (!knownIds.has(book.id)) merged.push(book);
+      const kept = knownById.get(book.id);
+      if (!kept || !sameBook(kept, book)) incoming.set(book.id, book);
+    }
+    if (incoming.size === 0) return;
+    const merged = known.map(book => incoming.get(book.id) ?? book);
+    for (const [id, book] of incoming) {
+      if (!knownById.has(id)) merged.push(book);
     }
     this.lastRemembered = {...current, books: merged};
     this.bookStateSubject.next(this.lastRemembered);
@@ -59,3 +66,7 @@ export class BookStateService {
   }
 }
 
+/** The same book with the same details: the same object, or a copy the server sent again. */
+function sameBook(a: Book, b: Book): boolean {
+  return a === b || JSON.stringify(a) === JSON.stringify(b);
+}

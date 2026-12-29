@@ -10,6 +10,11 @@ import {forkJoin, Observable} from 'rxjs';
 import {Tooltip} from 'primeng/tooltip';
 import {UrlHelperService} from '../../../../../shared/service/url-helper.service';
 import {BookService} from '../../../../book/service/book.service';
+import {BookBrowseService} from '../../../../book/service/book-browse.service';
+import {LibraryPagingService} from '../../../../book/service/library-paging.service';
+
+/** The browse facet that suggests values for each list field. */
+const SUGGESTION_FACETS: Record<string, string> = {authors: 'author', categories: 'genre', moods: 'mood', tags: 'tag'};
 import {BookMetadataManageService} from '../../../../book/service/book-metadata-manage.service';
 import {Textarea} from 'primeng/textarea';
 import {filter, take} from 'rxjs/operators';
@@ -83,6 +88,8 @@ export class MetadataPickerComponent implements OnInit {
 
   private messageService = inject(MessageService);
   private bookService = inject(BookService);
+  private bookBrowse = inject(BookBrowseService);
+  private libraryPaging = inject(LibraryPagingService);
   private bookMetadataManageService = inject(BookMetadataManageService);
   protected urlHelper = inject(UrlHelperService);
   private destroyRef = inject(DestroyRef);
@@ -125,6 +132,15 @@ export class MetadataPickerComponent implements OnInit {
   }
 
   filterItems(event: { query: string }, controlName: string): void {
+    const facet = SUGGESTION_FACETS[controlName];
+    if (this.libraryPaging.isEnabled() && facet) {
+      // Paged: the library's values containing what was typed, from the server.
+      this.bookBrowse.facet(facet, {facets: []}, event.query, 25).subscribe({
+        next: result => this.filteredItems[controlName] = result.values.map(value => value.title),
+        error: () => this.filteredItems[controlName] = []
+      });
+      return;
+    }
     const query = event.query.toLowerCase();
     this.filteredItems[controlName] = (this.allItems[controlName] ?? [])
       .filter(item => item.toLowerCase().includes(query));
@@ -144,30 +160,33 @@ export class MetadataPickerComponent implements OnInit {
         }
       });
 
-    this.bookService.bookState$
-      .pipe(
-        filter(bookState => bookState.loaded),
-        take(1)
-      )
-      .subscribe(bookState => {
-        const itemSets: Record<string, Set<string>> = {
-          authors: new Set<string>(),
-          categories: new Set<string>(),
-          moods: new Set<string>(),
-          tags: new Set<string>()
-        };
+    // Paged: suggestions come from the server as the user types (filterItems).
+    if (!this.libraryPaging.isEnabled()) {
+      this.bookService.bookState$
+        .pipe(
+          filter(bookState => bookState.loaded),
+          take(1)
+        )
+        .subscribe(bookState => {
+          const itemSets: Record<string, Set<string>> = {
+            authors: new Set<string>(),
+            categories: new Set<string>(),
+            moods: new Set<string>(),
+            tags: new Set<string>()
+          };
 
-        (bookState.books ?? []).forEach(book => {
+          (bookState.books ?? []).forEach(book => {
+            for (const key of Object.keys(itemSets)) {
+              const values = book.metadata?.[key as keyof BookMetadata] as string[] | undefined;
+              values?.forEach(v => itemSets[key].add(v));
+            }
+          });
+
           for (const key of Object.keys(itemSets)) {
-            const values = book.metadata?.[key as keyof BookMetadata] as string[] | undefined;
-            values?.forEach(v => itemSets[key].add(v));
+            this.allItems[key] = Array.from(itemSets[key]);
           }
         });
-
-        for (const key of Object.keys(itemSets)) {
-          this.allItems[key] = Array.from(itemSets[key]);
-        }
-      });
+    }
 
     this.book$
       .pipe(

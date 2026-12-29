@@ -833,8 +833,8 @@ export class MetadataViewerComponent implements OnInit, OnChanges, AfterViewChec
 
   goToSeries(seriesName: string, bookId?: number): void {
     const encodedSeriesName = encodeURIComponent(seriesName);
-    const key = this.urlHelper.seriesKeyOf(bookId);
-    this.router.navigate(['/series', encodedSeriesName], key ? {queryParams: {key}} : undefined);
+    const queryParams = this.urlHelper.seriesQueryParams(bookId);
+    this.router.navigate(['/series', encodedSeriesName], queryParams ? {queryParams} : undefined);
   }
 
   goToPublisher(publisher: string): void {

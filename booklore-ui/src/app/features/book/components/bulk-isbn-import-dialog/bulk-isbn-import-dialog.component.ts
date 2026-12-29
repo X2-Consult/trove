@@ -11,8 +11,9 @@ import {BookService} from '../../service/book.service';
 import {BookMetadataService} from '../../service/book-metadata.service';
 import {LibraryService} from '../../service/library.service';
 import {Library} from '../../model/library.model';
-import {Book, CreatePhysicalBookRequest} from '../../model/book.model';
+import {CreatePhysicalBookRequest} from '../../model/book.model';
 import {takeUntilDestroyed} from '@angular/core/rxjs-interop';
+import {of} from 'rxjs';
 import {TranslocoDirective} from '@jsverse/transloco';
 import {Tabs, TabList, Tab, TabPanels, TabPanel} from 'primeng/tabs';
 
@@ -68,6 +69,8 @@ export class BulkIsbnImportDialogComponent implements OnInit {
 
   libraries: Library[] = [];
   selectedLibraryId: number | null = null;
+  /** While the server checks which ISBNs the library already has. */
+  checkingExisting = false;
 
   phase: ImportPhase = 'upload';
   pasteText = '';
@@ -131,7 +134,7 @@ export class BulkIsbnImportDialogComponent implements OnInit {
   }
 
   canStartImport(): boolean {
-    return this.phase === 'upload' && this.entries.length > 0 && !!this.selectedLibraryId;
+    return this.phase === 'upload' && !this.checkingExisting && this.entries.length > 0 && !!this.selectedLibraryId;
   }
 
   async startImport(): Promise<void> {
@@ -232,8 +235,7 @@ export class BulkIsbnImportDialogComponent implements OnInit {
       isbns = lines.map(l => l.trim()).filter(l => l.length > 0 && !l.startsWith('#'));
     }
 
-    const existingIsbns = this.getExistingIsbnsForLibrary();
-    const validEntries: IsbnEntry[] = [];
+    const candidates: string[] = [];
     const seen = new Set<string>();
 
     for (const raw of isbns) {
@@ -249,13 +251,31 @@ export class BulkIsbnImportDialogComponent implements OnInit {
         continue;
       }
 
-      if (existingIsbns.has(normalized)) {
-        this.skipped.push({value: normalized, reason: 'alreadyExists'});
-        continue;
-      }
-
       seen.add(normalized);
-      validEntries.push({isbn: normalized, status: 'pending'});
+      candidates.push(normalized);
+    }
+
+    // The server says which the library already has: the web app may not have all its books loaded.
+    this.entries = [];
+    this.checkingExisting = true;
+    const libraryId = this.selectedLibraryId;
+    (libraryId ? this.bookService.existingIsbns(libraryId, candidates) : of([] as string[]))
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: existing => this.finishParse(candidates, new Set(existing)),
+        error: () => this.finishParse(candidates, new Set())
+      });
+  }
+
+  private finishParse(candidates: string[], existingIsbns: Set<string>): void {
+    this.checkingExisting = false;
+    const validEntries: IsbnEntry[] = [];
+    for (const isbn of candidates) {
+      if (existingIsbns.has(isbn)) {
+        this.skipped.push({value: isbn, reason: 'alreadyExists'});
+      } else {
+        validEntries.push({isbn, status: 'pending'});
+      }
     }
 
     if (validEntries.length > MAX_ISBN_COUNT) {
@@ -304,21 +324,6 @@ export class BulkIsbnImportDialogComponent implements OnInit {
       }
     }
     return result;
-  }
-
-  private getExistingIsbnsForLibrary(): Set<string> {
-    const isbns = new Set<string>();
-    if (!this.selectedLibraryId) return isbns;
-
-    const books: Book[] = this.bookService.getCurrentBookState().books ?? [];
-    for (const book of books) {
-      if (book.libraryId !== this.selectedLibraryId) continue;
-      const isbn13 = book.metadata?.isbn13;
-      const isbn10 = book.metadata?.isbn10;
-      if (isbn13) isbns.add(isbn13.toUpperCase());
-      if (isbn10) isbns.add(isbn10.toUpperCase());
-    }
-    return isbns;
   }
 
   private normalizeIsbn(raw: string): string {
