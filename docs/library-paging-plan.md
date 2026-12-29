@@ -142,7 +142,8 @@ Details:
   `shelf_status:unshelved`, and none for all books.
 - **Page size:** any value from 1 to 1,000. The web app setting offers 100, 250, 500 and 1,000, and
   replaces today's 24–192 options.
-- **Filters:** all 25 of the sidebar's filter types today, with the AND/OR choice:
+- **Filters:** all 25 of the sidebar's filter types today. The AND/OR choice applies within one filter;
+  different filters always combine with AND (see Decisions):
   - author, category, series, publisher, tag, mood, language, narrator
   - read status, personal rating, shelf, shelf status, match score
   - published date, file size, page count
@@ -186,6 +187,8 @@ full list.
 
 - Book browser: every view, the filter sidebar, sorting, search within a view, series collapse and
   the table view use `/books/page` and `/books/facets`.
+- Filter sidebar: "Or" applies within one filter only; a search box for filters with more than 100
+  values; published year as a from–to range.
 - Page size setting from 100 to 1,000. In "pages" mode, numbered pages. In "scroll" mode, the next
   page loads as you near the end.
 - "Select all" selects every book matching the current view and filters, using `/books/ids`.
@@ -266,20 +269,46 @@ doesn't work today.
   more than one format, the web app uses the library's format priority instead.
 - Reading progress uses the furthest progress across formats. Today it uses the first format that has
   any.
+- Where punctuation comes before a number, as in "Name (5)" and "Name 4", the collation can order the
+  two differently from the web app, which splits text and numbers itself. On the dev library this
+  changed 10 title pairs and 1 publisher pair.
 
 **Filters**
 
 - The file size filter works. Today it reads the same missing field as the file size sort, so it shows
   no values. Its ranges also gain 100–250 MB and 2–5 GB, which today's list skips.
 - "No file" includes a book whose only file is a supplementary one.
-- "Unshelved" means on none of your own shelves, for everyone. That's what it means today for most
-  users, but for admins it means on nobody's shelf, because the admin's full list isn't narrowed to
-  their own shelves. For the same reason, admins' book cards in the paged list show only their own
-  shelves.
+- In "Or" mode, the choice applies within one filter only: two genres find books with either, but a
+  genre and a read status still find books with both. Today "Or" mode joins different filters with OR
+  too, so a genre and a read status find books with either.
+- Values that differ only in case, such as "Romance" and "romance" or "en" and "EN", are one value in
+  the sidebar, shown in the spelling most of its books have. Its count is the number of books it finds,
+  since the filter has always ignored case. Today they're listed separately, each with its own count.
+- Each filter lists its 100 most common values, with a search for the rest. Today it lists every value.
+- Published year is a range (from, to) rather than a list of years.
+
+**Magic shelves**
+
+The server evaluates magic shelf rules for the paged list, the sidebar counts and OPDS. The
+comparison on dev found and fixed several server bugs (file type and file size rules were ignored, so
+those shelves showed every book; empty number and date rules failed on Postgres; another user's
+reading progress could hide a book; "fully read" included series only partly read). Where the server
+still differs from today's web app:
+
+- File type and file size rules work. Today they read fields the book list never sends, so they match
+  nothing. File type matches any of the book's formats, like the sidebar filter; file size uses the
+  book's first book-format file, like the sidebar filter and sort.
+- Series "completed" and "ongoing" and the "missing latest" gap rule work. They need each series'
+  total, which the book list doesn't send either, so today they match nothing.
+- Description rules work. The book list doesn't send descriptions, so today they match nothing.
+- Text rules compare text. Today a title that can be read as a date, such as one ending in a number,
+  is treated as a date, so "title contains" misses it.
+- A shelf whose rules the database can't run shows no books and logs a warning, so it can't stop the
+  sidebar or the list from loading.
 
 **Search**
 
-- The search also matches the ASIN.
+- The search also matches the subtitle and the ASIN.
 - A genre or file name with accents is found only by a search that includes the accents. Titles,
   series and authors ignore accents either way, as today.
 - Apostrophes and semicolons count, so "dont" doesn't find "don't". The web app removes them before
@@ -297,6 +326,13 @@ Settled on 28 December 2026:
 4. **API shape:** Grimmory's parameter names and response format, as ported.
 5. **Rollout:** the first prod release includes an admin setting to switch the web app back to the full
    list without a redeploy. It's removed once paging has proven itself.
+
+Settled on 29 December 2026, after comparing the server with the web app on a copy of dev:
+
+6. **Combining filters:** "Or" applies within one filter, and different filters always combine with
+   AND. The web app's sidebar changes to match in Stage 1.
+7. **Case:** values that differ only in case are counted as one, so a value's count always equals the
+   books it finds.
 
 ## Rough size
 
