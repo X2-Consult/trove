@@ -49,6 +49,21 @@ public class BookRuleEvaluatorService {
         };
     }
 
+    /**
+     * The rules as "the book is one of the books the rules match", for queries that sort on other tables,
+     * such as the browse API's. Matching through joins needs the DISTINCT above, and Postgres refuses
+     * DISTINCT with an ORDER BY on columns the query doesn't select. A subquery needs neither.
+     */
+    public Specification<BookEntity> toMatchingIdsSpecification(GroupRule groupRule, Long userId) {
+        return (root, query, cb) -> {
+            Subquery<Long> matching = query.subquery(Long.class);
+            Root<BookEntity> book = matching.from(BookEntity.class);
+            Join<BookEntity, UserBookProgressEntity> progressJoin = progressOf(book, cb, userId);
+            matching.select(book.get("id")).where(buildPredicate(groupRule, query, cb, book, progressJoin, userId));
+            return root.get("id").in(matching);
+        };
+    }
+
     private static Join<BookEntity, UserBookProgressEntity> progressOf(From<?, BookEntity> book, CriteriaBuilder cb, Long userId) {
         Join<BookEntity, UserBookProgressEntity> progress = book.join("userBookProgress", JoinType.LEFT);
         progress.on(userId == null ? cb.disjunction() : cb.equal(progress.get("user").get("id"), userId));

@@ -491,6 +491,30 @@ class BookBrowseTroveTest {
         assertThat(counts.series()).isEqualTo(2);
     }
 
+    @Test
+    void magicShelfSortsOnColumnsItsRulesDoNotSelect() {
+        BookEntity older = book("Saga Beta", List.of("Ann Writer"));
+        older.setAddedOn(Instant.parse("2026-01-01T00:00:00Z"));
+        BookEntity newer = book("Saga Alpha", List.of("Ann Writer", "Bob Writer"));
+        newer.setAddedOn(Instant.parse("2026-02-01T00:00:00Z"));
+        book("Standalone", List.of("Ann Writer"));
+        MagicShelfEntity sagas = MagicShelfEntity.builder().userId(user.getId()).name("Sagas").isPublic(false)
+                .filterJson("{\"type\":\"group\",\"join\":\"and\",\"rules\":[{\"type\":\"rule\",\"field\":\"title\",\"operator\":\"contains\",\"value\":\"saga\"},"
+                        + "{\"type\":\"rule\",\"field\":\"authors\",\"operator\":\"includes_any\",\"value\":[\"Ann Writer\"]}]}")
+                .build();
+        em.persist(sagas);
+        em.flush();
+        signInAsReader();
+        List<String> facet = List.of("+shelf:magic:" + sagas.getId());
+
+        // Matching on authors joins a collection, and these sorts order on columns from other tables.
+        assertThat(bookBrowse.browse("title", facet, null, null, null, PageRequest.of(0, 10)).content())
+                .extracting(book -> book.getMetadata().getTitle()).containsExactly("Saga Alpha", "Saga Beta");
+        assertThat(bookBrowse.browse("-addedOn,title", facet, null, null, null, PageRequest.of(0, 10)).content())
+                .extracting(book -> book.getMetadata().getTitle()).containsExactly("Saga Alpha", "Saga Beta");
+        assertThat(bookCountsService.counts().magicShelves()).containsEntry(sagas.getId(), 2L);
+    }
+
     // ---- statements per page ----
 
     @Test

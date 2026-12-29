@@ -160,7 +160,7 @@ public class MagicShelfBookService {
         } catch (Exception e) {
             throw new IllegalStateException("Magic shelf " + shelf.getId() + " rules can't be read: " + e.getMessage(), e);
         }
-        Specification<BookEntity> rules = ruleEvaluatorService.toSpecification(groupRule, userId);
+        Specification<BookEntity> rules = ruleEvaluatorService.toMatchingIdsSpecification(groupRule, userId);
         return rulesRun(shelf, rules) ? rules : (root, query, cb) -> cb.disjunction();
     }
 
