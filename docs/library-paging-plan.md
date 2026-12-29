@@ -2,7 +2,8 @@
 
 **Status:** approved 28 December 2026 (see [Decisions](#decisions)). Stage 1 is built: the server side
 (paging, filters, sorts, search, sidebar counts, the admin switch and migration V20) and the web app side
-(see [Stage 1 in the web app](#stage-1-in-the-web-app)). Stages 2 to 4 are next.
+(see [Stage 1 in the web app](#stage-1-in-the-web-app)). Stage 2 is built (see
+[Stage 2 as built](#stage-2-as-built)). Stages 3 and 4 are next.
 
 The web app loads every book in the library in one request, then filters, sorts, searches and counts in
 the browser. This plan moves that work to the server, so the web app only ever loads the page of books
@@ -136,6 +137,10 @@ and for screens not yet moved.
 | `GET /api/v1/books/ids` | Every matching book ID, in order, for "select all" (Grimmory's path) |
 | `GET /api/v1/books/facets` and `/facets/{name}` | Filter values and counts for the sidebar |
 | `GET /api/v1/books/counts` | Sidebar counts: all books, unshelved, each library, shelf and magic shelf, and the number of series |
+| `GET /api/v1/series/page` | Stage 2: a page of the series browser, with each series' figures and the books its card shows |
+| `GET /api/v1/series/books?name=` | Stage 2: every book with a series name, for the series page |
+| `GET /api/v1/authors/stats` | Stage 2: the author browser's figures for each author name |
+| `POST /api/v1/books/existing-isbns` | Stage 2: which of a list of ISBNs a library already has, for the bulk ISBN import |
 
 Details:
 
@@ -258,6 +263,62 @@ of matching IDs instead.
 - Content restrictions editor's value lists, from facet values.
 - File mover and URL helper, using `/books/batch`.
 
+### Stage 2 as built
+
+All four endpoints work over the books the user can see (their libraries, less content restrictions),
+as the rest of the browse API does, and give the figures the web app used to work out from the full
+list. With the admin switch off, every screen below works from the full list as before.
+
+- **Series browser:** pages of 60 series from `/series/page`, searched, filtered and sorted on the
+  server, with the next page loading as the grid nears the end. Each page brings the books its cards
+  show (up to 7 covers and the next unread book), which are kept like the book list's books, so
+  "Read next" finds them. The sidebar's series count is the same number.
+- **Series page:** the books with the page's series name come from `/series/books`; the page then
+  groups them as it always has. Links to a series from a book (its card, the table and the book page)
+  pass the book (`?book=<id>`) when the whole library isn't loaded, because some of a series' books
+  can't say which of two same-name series it is; the page shows the series that book is in.
+- **Books in a series:** the book page's series list and the comic reader's next and previous book
+  use `/series/books` too.
+- **Author browser:** its figures (libraries, genres, books read and being read, series, last added
+  and last read, ratings) come from `/authors/stats`, in one request.
+- **Author page:** the author's books come from the browse API's author filter, 1,000 at a time.
+- **Book page:** loads its own book from the server if it isn't loaded, instead of waiting for the
+  whole library. The metadata editor and picker suggest authors, genres, moods, tags, publishers and
+  series from the server as you type, as the bulk metadata editor does since Stage 1.
+- **Reading a book** that isn't loaded fetches it first.
+- **Value lists:** the content restrictions editor, the magic shelf editor's genres and the add
+  physical book dialog's authors and genres come from facets. The facet endpoint gives 100 values a
+  request, so a list of about 1,100 genres takes 12 requests, about half a second, when the dialog
+  opens.
+- **File mover:** fetches selected books that aren't loaded with `/books/batch`.
+- **File attacher:** searches the library on the server for the book to attach to.
+- **Bulk ISBN import:** asks the server which ISBNs the library already has. Before, it checked the
+  books the browser had loaded, which with paging could be only a page of them, so duplicates got
+  through.
+- **Book state:** a book the server sends again unchanged no longer counts as a change. Before, the book
+  page and the series list it loads kept reloading each other.
+
+**Checked on the copy of dev** (4,510 books, 922 series, 748 author names):
+
+- Series: all 922 series have the same key, name, authors, counts, status, next unread book, covers,
+  and last read and added dates as the web app's own code works out. Every status filter, sort and
+  search gives the same series. The name sorts differ only where names contain numbers (see below).
+- Series page: the same books for 153 series names; same-name series open on the right one by book.
+- Authors: all 748 author names have the same figures; the author page shows the same books for 131
+  authors.
+- Existing ISBNs: the same as the old check for 900 ISBNs.
+- In a headless browser, no Stage 2 screen requested the full list: the series browser (scrolled to
+  the end, filtered, sorted and searched), series pages, "Read next", the author browser and page,
+  the book page, the magic shelf editor, the add physical book and bulk ISBN dialogs, the file mover,
+  the file attacher and the content restrictions editor. The comic reader's next and previous book
+  wasn't checked in a browser, because the dev library has no comics; it uses the same lookup as the
+  book page's series list.
+- Timings: `/series/page` takes about 0.4 to 0.9 seconds for 500 series and their 1,200 card books;
+  the browser asks for 60 at a time. `/authors/stats` takes about 0.1 seconds.
+
+The check found two server bugs, both fixed: author figures failed for any book the user had no
+reading progress on, and the author page couldn't load an author with an empty name.
+
 **Stage 3: metadata manager and bulk actions.** These look up selected books from the full list; they
 move to IDs plus `/books/batch`, and "apply to everything matching a filter" for very large
 selections.
@@ -341,6 +402,14 @@ doesn't work today.
   different authors into one card per author.
 - The sidebar's counts include the search, so each count is what clicking that value would show.
   Today they ignore the search.
+
+**Series browser**
+
+- Series names sort the way the book list sorts them: numbers by value, so "Part 2" comes before
+  "Part 10". Today the series browser sorts them as text. On the copy of dev that changes the order of
+  2 pairs of neighbouring series out of 922.
+- Series that tie on the chosen sort (the same book count, say) come in name order. Today they keep
+  the order they were found in.
 
 **Magic shelves**
 
