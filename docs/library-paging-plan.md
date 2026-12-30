@@ -2,8 +2,9 @@
 
 **Status:** approved 28 December 2026 (see [Decisions](#decisions)). Stage 1 is built: the server side
 (paging, filters, sorts, search, sidebar counts, the admin switch and migration V20) and the web app side
-(see [Stage 1 in the web app](#stage-1-in-the-web-app)). Stages 2 and 3 are built (see
-[Stage 2 as built](#stage-2-as-built) and [Stage 3 as built](#stage-3-as-built)). Stage 4 is next.
+(see [Stage 1 in the web app](#stage-1-in-the-web-app)). Stages 2, 3 and 4 are built (see
+[Stage 2 as built](#stage-2-as-built), [Stage 3 as built](#stage-3-as-built) and
+[Stage 4 as built](#stage-4-as-built)). With the admin switch on, no screen loads the full list.
 
 The web app loads every book in the library in one request, then filters, sorts, searches and counts in
 the browser. This plan moves that work to the server, so the web app only ever loads the page of books
@@ -143,6 +144,7 @@ and for screens not yet moved.
 | `POST /api/v1/books/existing-isbns` | Stage 2: which of a list of ISBNs a library already has, for the bulk ISBN import |
 | `GET /api/v1/books/metadata/manage/values` | Stage 3: the metadata manager's values of each kind, as written, with their book counts |
 | `POST /api/v1/books/metadata/manage/book-count` | Stage 3: how many books have any of the given values, for a merge or delete |
+| `GET /api/v1/books/stats-list` | Stage 4: every book the user can see, with only the fields the stats charts read |
 
 Details:
 
@@ -364,10 +366,45 @@ each one.
   books selected (one batch request each), the review dialog and cover search for books that weren't
   loaded. With the switch off, the manager shows the same lists and counts as before.
 
-**Stage 4: stats.** The 24 chart components move to server-side totals (counts by year, genre,
-rating and so on) instead of computing them from the full list.
+### Stage 4 as built
 
-When all four are done, no screen loads the full list. The endpoint stays for API users.
+The plan had the charts moving to totals worked out on the server. Instead, the stats pages get a
+smaller book list and the charts keep their own code, so they give the same results as before (see
+[Decisions](#decisions)). With the admin switch off, they work from the full list as before.
+
+- **`/books/stats-list`** sends every book the user can see, each with only what the charts read:
+  - the main file's format, the library, the date added and the metadata match score;
+  - the user's read status, rating, date finished and reading progress (percentages only);
+  - title, authors, genres, moods, tags, series name and number, publisher, published date, page
+    count, language and ratings.
+- **Same values as the full list:** the same books, the same rule for the main file, and the user's
+  progress added by the same code. The full list leaves out the series total and the Lubimyczytac
+  rating, which two charts read, so this list leaves them out too.
+- **The stats pages** (Library Stats and Reading Stats) load it once each time they open, and their
+  charts share it. It isn't kept in the app's book list. In all, 22 charts read it, plus the services
+  behind the Library Stats summary and its library picker. The other Reading Stats charts already had
+  their own endpoints.
+
+**Checked on the copy of dev:**
+
+- For all 4,510 books, every field the charts read matches the full list. Genres come in a different
+  order on 67 books. The full list's own genre order also changes between requests (76 books between
+  two in a row), so this is not new. The only chart where genre order shows is the author chart's
+  tooltip, which lists an author's first three genres.
+- The list is 2.3 MB (310 KB compressed), against 4.8 MB (656 KB) for the full list. It loads in 1.3
+  seconds, against 2.1.
+- In a headless browser, with the switch on and then off, all 32 charts on the two pages had the
+  same data. The summary figures matched too. On Library Stats this held for both libraries and for
+  each of the top-items chart's six kinds.
+- With the switch on, neither stats page requested the full list; each made one stats list request.
+  Opening every other screen (dashboard, book browser views, series, authors, book page, metadata
+  manager, bookdrop, notebook and settings) didn't request it either.
+- Not fixed: "Library Size" on Library Stats shows 0 KB, with the switch on or off. It adds up a
+  file size that the book list has never sent. Fixing it changes the figure, so it's a separate
+  change.
+
+With all four stages built, no screen loads the full list. The endpoint stays for API users and for
+the admin switch.
 
 ## Performance and scale testing
 
@@ -503,6 +540,11 @@ Settled on 29 December 2026, after comparing the server with the web app on a co
    AND. The web app's sidebar changes to match in Stage 1.
 7. **Case:** values that differ only in case are counted as one, so a value's count always equals the
    books it finds.
+
+Settled on 30 December 2026:
+
+8. **Stats:** the stats pages get a book list with only the fields their charts read, and every chart
+   keeps its own code, rather than each chart getting its figures from the server.
 
 ## Rough size
 
