@@ -79,9 +79,9 @@ public class BookFacetRegistry {
                 names("publisher", "Publisher", any(BookFilterSpecification::withPublishers),
                         (root, query, cb, scope) -> metadata(root).get("publisher")),
                 names("language", "Language", any(BookFilterSpecification::withLanguages),
-                        (root, query, cb, scope) -> metadata(root).get("language")),
+                        (root, query, cb, scope) -> metadata(root).get("language")).anyOf(),
                 names("narrator", "Narrator", any(BookFilterSpecification::withNarrators),
-                        (root, query, cb, scope) -> metadata(root).get("narrator")),
+                        (root, query, cb, scope) -> metadata(root).get("narrator")).anyOf(),
                 values("file_type", "File Type", any(BookFilterSpecification::withFileTypes),
                         (root, query, cb, scope) -> {
                             Join<BookEntity, BookFileEntity> files = root.join("bookFiles", JoinType.LEFT);
@@ -93,7 +93,7 @@ public class BookFacetRegistry {
                                 .otherwise(cb.nullLiteral(String.class)))
                         .withExtraValues(scope -> Map.of(BookFilterSpecification.NO_FILE_TYPE, BookFilterSpecification.withoutBookFile())),
                 values("content_rating", "Content Rating", any(BookFilterSpecification::withContentRatings),
-                        (root, query, cb, scope) -> metadata(root).get("contentRating")),
+                        (root, query, cb, scope) -> metadata(root).get("contentRating")).anyOf(),
                 rating("amazon_rating", "Amazon Rating", BookFilterSpecification::withAmazonRatings, "amazonRating"),
                 rating("goodreads_rating", "Goodreads Rating", BookFilterSpecification::withGoodreadsRatings, "goodreadsRating"),
                 rating("hardcover_rating", "Hardcover Rating", BookFilterSpecification::withHardcoverRatings, "hardcoverRating"),
@@ -103,13 +103,13 @@ public class BookFacetRegistry {
                 rating("applebooks_rating", "Apple Books Rating", BookFilterSpecification::withApplebooksRatings, "applebooksRating"),
                 rating("smashwords_rating", "Smashwords Rating", BookFilterSpecification::withSmashwordsRatings, "smashwordsRating"),
                 values("age_rating", "Age Rating", any(BookFilterSpecification::withAgeRatings),
-                        (root, query, cb, scope) -> metadata(root).get("ageRating")),
+                        (root, query, cb, scope) -> metadata(root).get("ageRating")).anyOf(),
                 number("page_count", "Page Count", any(BookFilterSpecification::withPageCounts),
-                        (root, query, cb, scope) -> metadata(root).get("pageCount")).banded(PAGE_COUNT_BANDS),
+                        (root, query, cb, scope) -> metadata(root).get("pageCount")).banded(PAGE_COUNT_BANDS).anyOf(),
                 number("match_score", "Match Score", any(BookFilterSpecification::withMatchScores),
-                        (root, query, cb, scope) -> root.get("metadataMatchScore")).banded(MATCH_SCORE_BANDS),
+                        (root, query, cb, scope) -> root.get("metadataMatchScore")).banded(MATCH_SCORE_BANDS).anyOf(),
                 number("published_year", "Published Year", any(BookFilterSpecification::withPublishedYears),
-                        (root, query, cb, scope) -> cb.extract(LocalDateField.YEAR, metadata(root).<LocalDate>get("publishedDate"))),
+                        (root, query, cb, scope) -> cb.extract(LocalDateField.YEAR, metadata(root).<LocalDate>get("publishedDate"))).anyOf(),
                 values("library", "Library", any(BookFilterSpecification::inLibraries),
                         (root, query, cb, scope) -> root.join("library").get("id")).uncapped(),
                 values("shelf", "Shelf", this::shelves,
@@ -120,7 +120,7 @@ public class BookFacetRegistry {
                         }).uncapped().withExtraValues(this::magicShelves),
                 values("shelf_status", "Shelf Status",
                         (values, scope) -> BookFilterSpecification.withShelfStatus(values, scope.userId()))
-                        .withExtraValues(this::shelfStatuses),
+                        .withExtraValues(this::shelfStatuses).anyOf(),
                 values("read_status", "Read Status",
                         (values, scope) -> BookFilterSpecification.withReadStatuses(values, scope.userId()),
                         (root, query, cb, scope) -> {
@@ -128,14 +128,14 @@ public class BookFacetRegistry {
                             progress.on(cb.equal(progress.get("user").get("id"), scope.userId()));
                             // No progress, or progress without a status, is UNSET, as the book list shows it.
                             return cb.coalesce(progress.<ReadStatus>get("readStatus"), ReadStatus.UNSET);
-                        }),
+                        }).anyOf(),
                 values("personal_rating", "Personal Rating",
                         (values, scope) -> BookFilterSpecification.withPersonalRatings(values, scope.userId()),
                         (root, query, cb, scope) -> {
                             Join<BookEntity, UserBookProgressEntity> progress = root.join("userBookProgress");
                             progress.on(cb.equal(progress.get("user").get("id"), scope.userId()));
                             return progress.get("personalRating");
-                        }),
+                        }).anyOf(),
                 number("file_size", "File Size", any(BookFilterSpecification::withFileSizes),
                         (root, query, cb, scope) -> {
                             // The first book-format file, which the size filter matches, so each book counts once.
@@ -146,7 +146,7 @@ public class BookFacetRegistry {
                                     .where(cb.equal(file.get("book"), root), cb.isTrue(file.get("isBookFormat")));
                             files.on(cb.equal(files.get("id"), first));
                             return files.get("fileSizeKb");
-                        }).banded(FILE_SIZE_BANDS),
+                        }).banded(FILE_SIZE_BANDS).anyOf(),
                 names("comic_character", "Comic Characters", any(values -> BookFilterSpecification.withComicCollection("characters", values, idsFor(ComicCharacterEntity.class))),
                         (root, query, cb, scope) -> comic(root).join("characters", JoinType.LEFT).get("name")),
                 names("comic_team", "Comic Teams", any(values -> BookFilterSpecification.withComicCollection("teams", values, idsFor(ComicTeamEntity.class))),
@@ -168,7 +168,7 @@ public class BookFacetRegistry {
 
     private static FacetDef<BookEntity> rating(String key, String title,
                                                Function<List<String>, Specification<BookEntity>> filter, String field) {
-        return number(key, title, any(filter), (root, query, cb, scope) -> metadata(root).get(field)).banded(RATING_BANDS);
+        return number(key, title, any(filter), (root, query, cb, scope) -> metadata(root).get(field)).banded(RATING_BANDS).anyOf();
     }
 
     private Specification<BookEntity> namedFilter(Class<?> type, String path, List<String> values) {

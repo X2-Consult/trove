@@ -430,6 +430,13 @@ The risk in this change is the server answering differently from the browser.
 - **Tests:** server tests for each filter, sort and search rule. Web tests for the pager, selection and
   live-update behaviour.
 
+Found after Stage 4 (30 December 2026): with the usual "and" logic, choosing two values of a filter
+where a book has only one value (two match score bands, two read statuses, two page count ranges)
+found no books when paged. The web app's own filters find books with either. The server now does the
+same for those filters: language, narrator, content and age rating, page count, match score, published
+year, shelf status, read status, personal rating, file size and the external ratings. A filter of
+names a book can have several of, such as genres, still finds books with all of them.
+
 ## Where the server differs from today's web app
 
 Found while matching the port to the web app's code. Each is deliberate; most fix something that

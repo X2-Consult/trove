@@ -568,6 +568,29 @@ class BookBrowseTroveTest {
         return shelf;
     }
 
+    @Test
+    void severalValuesOfAOneValuePerBookFilterFindAnyOfThemWithAndLogic() {
+        BookEntity low = book("Low");
+        low.setMetadataMatchScore(55f);
+        BookEntity mid = book("Mid");
+        mid.setMetadataMatchScore(75f);
+        BookEntity high = book("High");
+        high.setMetadataMatchScore(85.5f);
+        progress(mid, ReadStatus.READ);
+        progress(high, ReadStatus.READING);
+        em.flush();
+        signInAsReader();
+
+        // No book has two scores, so two bands find books in either, as the book list's own filter does.
+        List<String> twoBands = List.of("match_score:70..<80", "match_score:80..<90");
+        assertThat(bookBrowse.browse("title", twoBands, "and", null, null, PageRequest.of(0, 10)).content())
+                .extracting(book -> book.getMetadata().getTitle()).containsExactly("High", "Mid");
+        // A different filter still narrows them.
+        List<String> twoBandsAndRead = List.of("match_score:70..<80", "match_score:80..<90", "read_status:READ");
+        assertThat(bookBrowse.browse("title", twoBandsAndRead, "and", null, null, PageRequest.of(0, 10)).content())
+                .extracting(book -> book.getMetadata().getTitle()).containsExactly("Mid");
+    }
+
     private BookEntity book(String title) {
         return book(title, List.of());
     }

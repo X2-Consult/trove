@@ -31,12 +31,19 @@ public record BrowseEntity<E, T>(
         }
         for (Map.Entry<String, List<String>> entry : selections.entrySet()) {
             String key = BrowseParams.unmarked(entry.getKey());
-            FacetFilter<E> filter = facets.find(key).filter();
+            FacetDef<E> facet = facets.find(key);
+            FacetFilter<E> filter = facet.filter();
             if (entry.getKey().equals(omitFacet)) {
                 continue;
             }
             switch (BrowseParams.logic(entry.getKey(), facetLogic)) {
-                case AND -> entry.getValue().forEach(value -> specs.add(filter.matching(List.of(value), scope)));
+                case AND -> {
+                    if (facet.oneValuePerBook()) {
+                        specs.add(filter.matching(entry.getValue(), scope));
+                    } else {
+                        entry.getValue().forEach(value -> specs.add(filter.matching(List.of(value), scope)));
+                    }
+                }
                 case NOT -> specs.add(excluding(filter.matching(entry.getValue(), scope)));
                 case OR -> specs.add(filter.matching(entry.getValue(), scope));
             }
