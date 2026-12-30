@@ -1,13 +1,13 @@
 import {inject, Injectable} from '@angular/core';
 import {combineLatest, map, Observable} from 'rxjs';
 import {LibraryFilterService} from './library-filter.service';
-import {BookService} from '../../../../book/service/book.service';
+import {StatsBooksService} from '../../../service/stats-books.service';
 
 @Injectable({
   providedIn: 'root'
 })
 export class LibrariesSummaryService {
-  private bookService = inject(BookService);
+  private statsBooks = inject(StatsBooksService);
   private libraryFilterService = inject(LibraryFilterService);
 
   selectedLibrary$ = this.libraryFilterService.selectedLibrary$;
@@ -20,7 +20,7 @@ export class LibrariesSummaryService {
     totalPublishers: number;
   }> {
     return combineLatest([
-      this.bookService.bookState$,
+      this.statsBooks.bookState$,
       this.selectedLibrary$
     ]).pipe(
       map(([state, selectedLibraryId]) => {

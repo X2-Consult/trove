@@ -4,6 +4,7 @@ import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import org.booklore.BookloreApplication;
 import org.booklore.model.dto.Book;
+import org.booklore.model.dto.BookMetadata;
 import org.booklore.model.dto.BookLoreUser;
 import org.booklore.model.dto.Library;
 import org.booklore.model.dto.browse.AuthorBookStats;
@@ -12,15 +13,18 @@ import org.booklore.model.dto.browse.MetadataValues.ValueCount;
 import org.booklore.model.dto.browse.SeriesPage;
 import org.booklore.model.entity.AuthorEntity;
 import org.booklore.model.entity.BookEntity;
+import org.booklore.model.entity.BookFileEntity;
 import org.booklore.model.entity.BookLoreUserEntity;
 import org.booklore.model.entity.BookMetadataEntity;
 import org.booklore.model.entity.CategoryEntity;
 import org.booklore.model.entity.LibraryEntity;
 import org.booklore.model.entity.LibraryPathEntity;
 import org.booklore.model.entity.UserBookProgressEntity;
+import org.booklore.model.enums.BookFileType;
 import org.booklore.model.enums.MergeMetadataType;
 import org.booklore.model.enums.ReadStatus;
 import org.booklore.repository.BookOpdsRepositoryDataJpaTest;
+import org.booklore.service.book.BookService;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -44,7 +48,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 /**
  * The series browser, series page and author browser figures the server works out for the web app,
  * which match what the web app worked out from the full book list; the bulk ISBN import's check; and
- * the metadata manager's values.
+ * the metadata manager's values; and the stats pages' book list.
  */
 @SpringBootTest(classes = {
         BookloreApplication.class
@@ -85,6 +89,10 @@ class SeriesAndAuthorBrowseTest {
     private ExistingIsbnService existingIsbns;
     @Autowired
     private MetadataValueService metadataValues;
+    @Autowired
+    private StatsBookService statsBooks;
+    @Autowired
+    private BookService bookService;
 
     @PersistenceContext
     private EntityManager em;
@@ -288,6 +296,100 @@ class SeriesAndAuthorBrowseTest {
         assertThat(metadataValues.bookCount(MergeMetadataType.series, List.of("alpha saga"))).isEqualTo(1);
         assertThat(metadataValues.bookCount(MergeMetadataType.series, List.of("Hidden Saga"))).isZero();
         assertThat(metadataValues.bookCount(MergeMetadataType.publishers, List.of())).isZero();
+    }
+
+    @Test
+    void statsListHasTheChartedFieldsWithTheFullListsValues() {
+        library.setFormatPriority(new java.util.ArrayList<>(List.of(BookFileType.PDF)));
+        BookEntity one = book(library, "One", "Alpha Saga", 1f, DAY_1, "Ann Zed", "Bo Ray");
+        BookEntity two = book(library, "Two", null, null, DAY_2, "Cy Vale");
+        book(hiddenLibrary, "Hidden", null, null, DAY_3, "Ann Zed");
+        BookMetadataEntity meta = one.getMetadata();
+        meta.setPublisher("North Press");
+        meta.setLanguage("en");
+        meta.setPageCount(320);
+        meta.setPublishedDate(java.time.LocalDate.parse("2020-05-01"));
+        // Left out of the book list's list view, so out of the stats list too.
+        meta.setSeriesTotal(3);
+        meta.setLubimyczytacRating(4.0);
+        meta.setAmazonRating(4.2);
+        meta.setGoodreadsRating(3.9);
+        meta.setGoodreadsReviewCount(120);
+        meta.setCategories(new HashSet<>(Set.of(category("Mystery"), category("Drama"))));
+        // The library prefers PDF, so the PDF is the main file though the EPUB came first.
+        file(one, "one.epub", BookFileType.EPUB, true);
+        file(one, "one.pdf", BookFileType.PDF, true);
+        file(two, "two.epub", BookFileType.EPUB, true);
+        // Not a book format, so not the main file, though it's the preferred type.
+        file(two, "notes.pdf", BookFileType.PDF, false);
+        em.persist(UserBookProgressEntity.builder().user(user).book(one).readStatus(ReadStatus.READ).personalRating(4)
+                .dateFinished(DAY_3).epubProgressPercent(55.5f).pdfProgressPercent(10f).build());
+        em.flush();
+        em.clear();
+        signInAsReader();
+
+        List<Book> stats = statsBooks.books();
+        List<Book> full = bookService.getBookDTOs(false);
+        assertThat(stats).extracting(Book::getId).containsExactlyInAnyOrderElementsOf(full.stream().map(Book::getId).toList());
+        assertThat(stats).hasSize(2);
+        Map<Long, Book> fullById = new HashMap<>();
+        full.forEach(b -> fullById.put(b.getId(), b));
+        for (Book book : stats) {
+            Book expected = fullById.get(book.getId());
+            assertThat(book.getLibraryId()).isEqualTo(expected.getLibraryId());
+            assertThat(book.getAddedOn()).isEqualTo(expected.getAddedOn());
+            assertThat(book.getMetadataMatchScore()).isEqualTo(expected.getMetadataMatchScore());
+            assertThat(book.getReadStatus()).isEqualTo(expected.getReadStatus());
+            assertThat(book.getPersonalRating()).isEqualTo(expected.getPersonalRating());
+            assertThat(book.getDateFinished()).isEqualTo(expected.getDateFinished());
+            assertThat(book.getPrimaryFile().getBookType()).isEqualTo(expected.getPrimaryFile().getBookType());
+            assertThat(percent(book.getEpubProgress())).isEqualTo(percent(expected.getEpubProgress()));
+            assertThat(percent(book.getPdfProgress())).isEqualTo(percent(expected.getPdfProgress()));
+            BookMetadata m = book.getMetadata();
+            BookMetadata e = expected.getMetadata();
+            assertThat(m.getTitle()).isEqualTo(e.getTitle());
+            assertThat(m.getAuthors()).isEqualTo(e.getAuthors());
+            assertThat(m.getCategories()).isEqualTo(e.getCategories());
+            assertThat(m.getSeriesName()).isEqualTo(e.getSeriesName());
+            assertThat(m.getSeriesNumber()).isEqualTo(e.getSeriesNumber());
+            assertThat(m.getSeriesTotal()).isEqualTo(e.getSeriesTotal());
+            assertThat(m.getPublisher()).isEqualTo(e.getPublisher());
+            assertThat(m.getLanguage()).isEqualTo(e.getLanguage());
+            assertThat(m.getPageCount()).isEqualTo(e.getPageCount());
+            assertThat(m.getPublishedDate()).isEqualTo(e.getPublishedDate());
+            assertThat(m.getAmazonRating()).isEqualTo(e.getAmazonRating());
+            assertThat(m.getGoodreadsRating()).isEqualTo(e.getGoodreadsRating());
+            assertThat(m.getGoodreadsReviewCount()).isEqualTo(e.getGoodreadsReviewCount());
+        }
+        Book first = stats.stream().filter(b -> b.getId().equals(one.getId())).findFirst().orElseThrow();
+        Book second = stats.stream().filter(b -> b.getId().equals(two.getId())).findFirst().orElseThrow();
+        assertThat(second.getPrimaryFile().getBookType()).isEqualTo(BookFileType.EPUB);
+        assertThat(first.getPrimaryFile().getBookType()).isEqualTo(BookFileType.PDF);
+        assertThat(first.getMetadata().getAuthors()).containsExactly("Ann Zed", "Bo Ray");
+        assertThat(first.getReadStatus()).isEqualTo("READ");
+        assertThat(first.getEpubProgress().getPercentage()).isEqualTo(55.5f);
+        // Only what the charts read: no positions, paths or last-read times.
+        assertThat(first.getEpubProgress().getCfi()).isNull();
+        assertThat(first.getLastReadTime()).isNull();
+        assertThat(first.getMetadata().getSeriesTotal()).isNull();
+        assertThat(first.getMetadata().getLubimyczytacRating()).isNull();
+        assertThat(first.getPrimaryFile().getFilePath()).isNull();
+    }
+
+    private static Float percent(Object progress) {
+        if (progress == null) return null;
+        try {
+            return (Float) progress.getClass().getMethod("getPercentage").invoke(progress);
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    private void file(BookEntity book, String name, BookFileType type, boolean bookFormat) {
+        BookFileEntity file = BookFileEntity.builder().book(book).fileSubPath("").fileName(name)
+                .bookType(type).fileSizeKb(10L).isBookFormat(bookFormat).build();
+        em.persist(file);
+        book.getBookFiles().add(file);
     }
 
     private static List<String> names(SeriesPage page) {

@@ -5,7 +5,7 @@ import {BehaviorSubject, EMPTY, Observable, Subject} from 'rxjs';
 import {catchError, filter, first, takeUntil} from 'rxjs/operators';
 import {ChartConfiguration, ChartData} from 'chart.js';
 import {Tooltip} from 'primeng/tooltip';
-import {BookService} from '../../../../../book/service/book.service';
+import {StatsBooksService} from '../../../../service/stats-books.service';
 import {BookState} from '../../../../../book/model/state/book-state.model';
 import {Book, ReadStatus} from '../../../../../book/model/book.model';
 import {TranslocoDirective, TranslocoService} from '@jsverse/transloco';
@@ -38,7 +38,7 @@ type ReadingHabitsChartData = ChartData<'radar', number[], string>;
   styleUrls: ['./reading-habits-chart.component.scss']
 })
 export class ReadingHabitsChartComponent implements OnInit, OnDestroy {
-  private readonly bookService = inject(BookService);
+  private readonly statsBooks = inject(StatsBooksService);
   private readonly t = inject(TranslocoService);
   private readonly destroy$ = new Subject<void>();
 
@@ -150,7 +150,7 @@ export class ReadingHabitsChartComponent implements OnInit, OnDestroy {
   public habitInsights: HabitInsight[] = [];
 
   ngOnInit(): void {
-    this.bookService.bookState$
+    this.statsBooks.bookState$
       .pipe(
         filter(state => state.loaded),
         first(),
@@ -217,7 +217,7 @@ export class ReadingHabitsChartComponent implements OnInit, OnDestroy {
   }
 
   private calculateReadingHabitsData(): ReadingHabitsProfile | null {
-    const currentState = this.bookService.getCurrentBookState();
+    const currentState = this.statsBooks.getCurrentBookState();
 
     if (!this.isValidBookState(currentState)) {
       return null;

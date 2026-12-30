@@ -1,4 +1,5 @@
 import {Component, inject, OnDestroy, OnInit} from '@angular/core';
+import {StatsBooksService} from '../../service/stats-books.service';
 import {CommonModule} from '@angular/common';
 import {FormsModule} from '@angular/forms';
 import {of, Subject} from 'rxjs';
@@ -51,6 +52,7 @@ interface ChartConfig {
 })
 export class LibraryStatsComponent implements OnInit, OnDestroy {
   private readonly libraryFilterService = inject(LibraryFilterService);
+  private readonly statsBooks = inject(StatsBooksService);
   private readonly librariesSummaryService = inject(LibrariesSummaryService);
   private readonly t = inject(TranslocoService);
   private readonly destroy$ = new Subject<void>();
@@ -79,6 +81,8 @@ export class LibraryStatsComponent implements OnInit, OnDestroy {
   public readonly totalSize$ = this.librariesSummaryService.getFormattedSize().pipe(catchError(() => of('0 KB')));
 
   ngOnInit(): void {
+    // Paged: the books the charts work from, loaded once for this visit and shared by them.
+    this.statsBooks.refresh();
     this.loadLibraryOptions();
   }
 

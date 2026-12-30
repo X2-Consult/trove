@@ -26,6 +26,7 @@ import org.booklore.model.enums.ResetProgressType;
 import org.booklore.service.book.BookFileAttachmentService;
 import org.booklore.service.browse.BookCountsService;
 import org.booklore.service.browse.ExistingIsbnService;
+import org.booklore.service.browse.StatsBookService;
 import org.booklore.service.browse.BookSeriesCollapsePageFetcher;
 import org.booklore.service.browse.BrowseService;
 import org.booklore.service.book.BookService;
@@ -79,6 +80,7 @@ public class BookController {
     private final BookSeriesCollapsePageFetcher bookSeriesCollapsePageFetcher;
     private final BookCountsService bookCountsService;
     private final ExistingIsbnService existingIsbnService;
+    private final StatsBookService statsBookService;
 
     public record ExistingIsbnsRequest(Long libraryId, List<String> isbns) {
     }
@@ -224,6 +226,14 @@ public class BookController {
             @Parameter(description = "Set of book IDs to retrieve") @RequestParam Set<Long> ids,
             @Parameter(description = "Include book descriptions in the response") @RequestParam(required = false, defaultValue = "false") boolean withDescription) {
         return ResponseEntity.ok(bookService.getBooksByIds(ids, withDescription));
+    }
+
+    @Operation(summary = "Get books for the stats pages", description = "The books you can see, each with only the fields the stats "
+            + "charts read (format, dates, read status and progress, rating, and the metadata they chart), with the same values as the full list.")
+    @ApiResponse(responseCode = "200", description = "The books")
+    @GetMapping("/stats-list")
+    public ResponseEntity<List<Book>> getBooksForStats() {
+        return ResponseEntity.ok(statsBookService.books());
     }
 
     @Operation(summary = "Find ISBNs a library has", description = "Of the given ISBNs (at most 1,000), those that a book you can see in the library "

@@ -5,7 +5,7 @@ import {Tooltip} from 'primeng/tooltip';
 import {BehaviorSubject, EMPTY, Observable, Subject} from 'rxjs';
 import {catchError, filter, first, switchMap, takeUntil} from 'rxjs/operators';
 import {ChartConfiguration, ChartData, ScatterDataPoint} from 'chart.js';
-import {BookService} from '../../../../../book/service/book.service';
+import {StatsBooksService} from '../../../../service/stats-books.service';
 import {LibraryFilterService} from '../../../library-stats/service/library-filter.service';
 import {BookState} from '../../../../../book/model/state/book-state.model';
 import {Book} from '../../../../../book/model/book.model';
@@ -37,7 +37,7 @@ type RatingTasteChartData = ChartData<'scatter', BookDataPoint[], string>;
   styleUrls: ['./rating-taste-chart.component.scss']
 })
 export class RatingTasteChartComponent implements OnInit, OnDestroy {
-  private readonly bookService = inject(BookService);
+  private readonly statsBooks = inject(StatsBooksService);
   private readonly libraryFilterService = inject(LibraryFilterService);
   private readonly t = inject(TranslocoService);
   private readonly destroy$ = new Subject<void>();
@@ -168,7 +168,7 @@ export class RatingTasteChartComponent implements OnInit, OnDestroy {
   public readonly chartData$: Observable<RatingTasteChartData> = this.chartDataSubject.asObservable();
 
   ngOnInit(): void {
-    this.bookService.bookState$
+    this.statsBooks.bookState$
       .pipe(
         filter(state => state.loaded),
         first(),
@@ -193,7 +193,7 @@ export class RatingTasteChartComponent implements OnInit, OnDestroy {
   }
 
   private calculateAndUpdateChart(): void {
-    const currentState = this.bookService.getCurrentBookState();
+    const currentState = this.statsBooks.getCurrentBookState();
     const selectedLibraryId = this.libraryFilterService.getCurrentSelectedLibrary();
 
     if (!this.isValidBookState(currentState)) {

@@ -5,7 +5,7 @@ import {BehaviorSubject, EMPTY, Observable, Subject} from 'rxjs';
 import {catchError, filter, first, switchMap, takeUntil} from 'rxjs/operators';
 import {ChartConfiguration, ChartData} from 'chart.js';
 import {LibraryFilterService} from '../../service/library-filter.service';
-import {BookService} from '../../../../../book/service/book.service';
+import {StatsBooksService} from '../../../../service/stats-books.service';
 import {BookState} from '../../../../../book/model/state/book-state.model';
 import {Book, ReadStatus} from '../../../../../book/model/book.model';
 import {TranslocoDirective, TranslocoService} from '@jsverse/transloco';
@@ -44,7 +44,7 @@ type JourneyChartData = ChartData<'line', number[], string>;
   styleUrls: ['./reading-journey-chart.component.scss']
 })
 export class ReadingJourneyChartComponent implements OnInit, OnDestroy {
-  private readonly bookService = inject(BookService);
+  private readonly statsBooks = inject(StatsBooksService);
   private readonly libraryFilterService = inject(LibraryFilterService);
   private readonly t = inject(TranslocoService);
   private readonly destroy$ = new Subject<void>();
@@ -67,7 +67,7 @@ export class ReadingJourneyChartComponent implements OnInit, OnDestroy {
   }
 
   ngOnInit(): void {
-    this.bookService.bookState$
+    this.statsBooks.bookState$
       .pipe(
         filter(state => state.loaded),
         first(),
@@ -212,7 +212,7 @@ export class ReadingJourneyChartComponent implements OnInit, OnDestroy {
   }
 
   private calculateAndUpdateChart(): void {
-    const currentState = this.bookService.getCurrentBookState();
+    const currentState = this.statsBooks.getCurrentBookState();
     const selectedLibraryId = this.libraryFilterService.getCurrentSelectedLibrary();
 
     if (!this.isValidBookState(currentState)) {

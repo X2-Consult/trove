@@ -5,7 +5,7 @@ import {Tooltip} from 'primeng/tooltip';
 import {EMPTY, Subject} from 'rxjs';
 import {catchError, filter, first, takeUntil} from 'rxjs/operators';
 import {ChartConfiguration, ChartData} from 'chart.js';
-import {BookService} from '../../../../../book/service/book.service';
+import {StatsBooksService} from '../../../../service/stats-books.service';
 import {TranslocoDirective, TranslocoService} from '@jsverse/transloco';
 
 @Component({
@@ -16,7 +16,7 @@ import {TranslocoDirective, TranslocoService} from '@jsverse/transloco';
   styleUrls: ['./publication-era-chart.component.scss']
 })
 export class PublicationEraChartComponent implements OnInit, OnDestroy {
-  private readonly bookService = inject(BookService);
+  private readonly statsBooks = inject(StatsBooksService);
   private readonly t = inject(TranslocoService);
   private readonly destroy$ = new Subject<void>();
 
@@ -73,7 +73,7 @@ export class PublicationEraChartComponent implements OnInit, OnDestroy {
   };
 
   ngOnInit(): void {
-    this.bookService.bookState$
+    this.statsBooks.bookState$
       .pipe(filter(state => state.loaded), first(), catchError(() => EMPTY), takeUntil(this.destroy$))
       .subscribe(() => this.processData());
   }
@@ -84,7 +84,7 @@ export class PublicationEraChartComponent implements OnInit, OnDestroy {
   }
 
   private processData(): void {
-    const state = this.bookService.getCurrentBookState();
+    const state = this.statsBooks.getCurrentBookState();
     const books = state.books;
     if (!books || books.length === 0) return;
 

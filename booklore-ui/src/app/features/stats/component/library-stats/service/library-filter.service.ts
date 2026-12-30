@@ -1,6 +1,6 @@
 import {inject, Injectable} from '@angular/core';
 import {BehaviorSubject, combineLatest, map, Observable} from 'rxjs';
-import {BookService} from '../../../../book/service/book.service';
+import {StatsBooksService} from '../../../service/stats-books.service';
 import {LibraryService} from '../../../../book/service/library.service';
 import {TranslocoService} from '@jsverse/transloco';
 
@@ -25,13 +25,13 @@ export class LibraryFilterService {
     this.selectedLibrarySubject.next(libraryId);
   }
 
-  private bookService = inject(BookService);
+  private statsBooks = inject(StatsBooksService);
   private libraryService = inject(LibraryService);
   private t = inject(TranslocoService);
 
   getLibraryOptions(): Observable<LibraryOption[]> {
     return combineLatest([
-      this.bookService.bookState$,
+      this.statsBooks.bookState$,
       this.libraryService.libraryState$
     ]).pipe(
       map(([bookState, libraryState]) => {

@@ -3,7 +3,7 @@ import {CommonModule} from '@angular/common';
 import {Tooltip} from 'primeng/tooltip';
 import {Subject} from 'rxjs';
 import {filter, first, takeUntil} from 'rxjs/operators';
-import {BookService} from '../../../../../book/service/book.service';
+import {StatsBooksService} from '../../../../service/stats-books.service';
 import {ReadStatus} from '../../../../../book/model/book.model';
 import {TranslocoDirective, TranslocoService} from '@jsverse/transloco';
 
@@ -34,7 +34,7 @@ interface SankeyLink {
 export class BookFlowChartComponent implements OnInit, OnDestroy, AfterViewInit {
   @ViewChild('flowCanvas', {static: false}) canvasRef!: ElementRef<HTMLCanvasElement>;
 
-  private readonly bookService = inject(BookService);
+  private readonly statsBooks = inject(StatsBooksService);
   private readonly t = inject(TranslocoService);
   private readonly destroy$ = new Subject<void>();
 
@@ -50,7 +50,7 @@ export class BookFlowChartComponent implements OnInit, OnDestroy, AfterViewInit 
   private dataReady = false;
 
   ngOnInit(): void {
-    this.bookService.bookState$
+    this.statsBooks.bookState$
       .pipe(filter(state => state.loaded), first(), takeUntil(this.destroy$))
       .subscribe(() => {
         this.processData();
@@ -76,7 +76,7 @@ export class BookFlowChartComponent implements OnInit, OnDestroy, AfterViewInit 
   }
 
   private processData(): void {
-    const currentState = this.bookService.getCurrentBookState();
+    const currentState = this.statsBooks.getCurrentBookState();
     const books = currentState.books;
     if (!books || books.length === 0) return;
 

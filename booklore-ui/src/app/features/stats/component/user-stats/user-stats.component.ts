@@ -1,4 +1,5 @@
 import {Component, inject, OnDestroy, OnInit} from '@angular/core';
+import {StatsBooksService} from '../../service/stats-books.service';
 import {CommonModule} from '@angular/common';
 import {Subject} from 'rxjs';
 import {CdkDragDrop, DragDropModule} from '@angular/cdk/drag-drop';
@@ -74,6 +75,7 @@ export class UserStatsComponent implements OnInit, OnDestroy {
   private readonly destroy$ = new Subject<void>();
 
   private userService = inject(UserService);
+  private readonly statsBooks = inject(StatsBooksService);
   private chartConfigService = inject(UserChartConfigService);
 
   public currentYear = new Date().getFullYear();
@@ -83,6 +85,8 @@ export class UserStatsComponent implements OnInit, OnDestroy {
   public visibleCharts: UserChartConfig[] = [];
 
   ngOnInit(): void {
+    // Paged: the books the charts work from, loaded once for this visit and shared by them.
+    this.statsBooks.refresh();
     this.chartConfigService.charts$
       .pipe(takeUntil(this.destroy$))
       .subscribe(charts => {

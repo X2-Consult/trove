@@ -5,7 +5,7 @@ import {Tooltip} from 'primeng/tooltip';
 import {BehaviorSubject, EMPTY, Observable, Subject} from 'rxjs';
 import {catchError, filter, first, takeUntil} from 'rxjs/operators';
 import {ChartConfiguration, ChartData} from 'chart.js';
-import {BookService} from '../../../../../book/service/book.service';
+import {StatsBooksService} from '../../../../service/stats-books.service';
 import {BookState} from '../../../../../book/model/state/book-state.model';
 import {Book} from '../../../../../book/model/book.model';
 import {TranslocoDirective, TranslocoService} from '@jsverse/transloco';
@@ -51,7 +51,7 @@ type ProgressChartData = ChartData<'doughnut', number[], string>;
   styleUrls: ['./reading-progress-chart.component.scss']
 })
 export class ReadingProgressChartComponent implements OnInit, OnDestroy {
-  private readonly bookService = inject(BookService);
+  private readonly statsBooks = inject(StatsBooksService);
   private readonly t = inject(TranslocoService);
   private readonly destroy$ = new Subject<void>();
 
@@ -152,7 +152,7 @@ export class ReadingProgressChartComponent implements OnInit, OnDestroy {
   public readonly chartData$: Observable<ProgressChartData> = this.chartDataSubject.asObservable();
 
   ngOnInit(): void {
-    this.bookService.bookState$
+    this.statsBooks.bookState$
       .pipe(
         filter(state => state.loaded),
         first(),
@@ -196,7 +196,7 @@ export class ReadingProgressChartComponent implements OnInit, OnDestroy {
   }
 
   private calculateReadingProgressStats(): ReadingProgressStats[] {
-    const currentState = this.bookService.getCurrentBookState();
+    const currentState = this.statsBooks.getCurrentBookState();
 
     if (!this.isValidBookState(currentState)) {
       return [];
