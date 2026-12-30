@@ -83,6 +83,12 @@
   li + li {
     margin-top: 0.25rem;
   }
+
+  .more-books {
+    list-style-type: none;
+    font-style: italic;
+    color: #9ca3af;
+  }
 }
 
 .warning-text {

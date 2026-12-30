@@ -16,6 +16,7 @@ import {BookPatchService} from './book-patch.service';
 import {TranslocoService} from '@jsverse/transloco';
 import {LibraryPagingService} from './library-paging.service';
 import {SeriesBrowseService} from '../../series-browser/service/series-browse.service';
+import {BookBrowseService} from './book-browse.service';
 
 /** Books deleted per request; keeps the id list in the URL well under server limits. */
 const DELETE_BATCH_SIZE = 500;
@@ -37,6 +38,7 @@ export class BookService {
   private readonly t = inject(TranslocoService);
   private readonly libraryPaging = inject(LibraryPagingService);
   private readonly seriesBrowse = inject(SeriesBrowseService);
+  private readonly bookBrowse = inject(BookBrowseService);
 
   private loading$: Observable<Book[]> | null = null;
 
@@ -92,6 +94,12 @@ export class BookService {
     return concat(this.getBook(bookId).pipe(ignoreElements(), catchError(() => EMPTY)), this.bookStateService.bookState$);
   }
 
+  /** As bookStateWith, for several books: those that aren't loaded come from the server in batches. */
+  bookStateWithBooks(bookIds: number[]): Observable<BookState> {
+    if (!this.isPaged()) return this.bookState$;
+    return concat(this.bookBrowse.booksByIds(bookIds).pipe(ignoreElements(), catchError(() => EMPTY)), this.bookStateService.bookState$);
+  }
+
   /** Paged on the server, with the whole library not loaded (another page may have loaded it). */
   private isPaged(): boolean {
     return this.libraryPaging.isEnabled() && !this.bookStateService.getCurrentBookState().loaded;
@@ -124,6 +132,10 @@ export class BookService {
   }
 
   refreshBooks(): void {
+    if (this.isPaged()) {
+      this.reloadKnownBooks();
+      return;
+    }
     this.http.get<Book[]>(this.url).pipe(
       tap(bookList => {
         this.bookStateService.updateBookState({
@@ -141,6 +153,30 @@ export class BookService {
         return of(null);
       })
     ).subscribe();
+  }
+
+  /**
+   * Paged: loads the books the app holds again, not the whole library, after a change that could
+   * touch any of them (a metadata merge, a library's settings). Pages showing them update in place,
+   * and pages and counts that a book leaving or arriving changes load again.
+   */
+  private reloadKnownBooks(): void {
+    const ids = (this.bookStateService.getCurrentBookState().books ?? []).map(book => book.id);
+    if (ids.length === 0) return;
+    const asked = new Set(ids);
+    this.bookBrowse.fetchByIds(ids).subscribe({
+      next: fresh => {
+        const byId = new Map(fresh.map(book => [book.id, book]));
+        const current = this.bookStateService.getCurrentBookState();
+        // Books added while these loaded stay; those asked for and not sent back are gone.
+        const books = (current.books ?? [])
+          .filter(book => !asked.has(book.id) || byId.has(book.id))
+          .map(book => byId.get(book.id) ?? book);
+        this.bookStateService.updateBookState({...current, books});
+      },
+      // The books held stay as they were.
+      error: () => undefined
+    });
   }
 
   removeBooksByLibraryId(libraryId: number): void {

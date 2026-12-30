@@ -307,7 +307,7 @@
         <ul>
           <li>{{ t('deleteItemRemoved', { singular: getTypeLabel(currentMergeType, false) }) }}</li>
           <li>{{ t('deleteCannotUndo') }}</li>
-          <li>{{ t('totalBooksAffected') }} <strong>{{ currentDeleteItem ? currentDeleteItem.count : getTotalAffectedBooks(getSelectedItems(currentMergeType)) }}</strong></li>
+          <li>{{ t('totalBooksAffected') }} <strong>{{ currentDeleteItem ? currentDeleteItem.count : (getTotalAffectedBooks(getSelectedItems(currentMergeType)) ?? '…') }}</strong></li>
         </ul>
       </div>
       @if (deletingInProgress) {

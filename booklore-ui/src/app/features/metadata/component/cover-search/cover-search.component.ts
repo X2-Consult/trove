@@ -10,6 +10,7 @@ import {InputText} from 'primeng/inputtext';
 import {ProgressSpinner} from 'primeng/progressspinner';
 import {DynamicDialogConfig, DynamicDialogRef} from 'primeng/dynamicdialog';
 import {BookService} from '../../../book/service/book.service';
+import {Book} from '../../../book/model/book.model';
 import {BookMetadataManageService} from '../../../book/service/book-metadata-manage.service';
 import {Image} from 'primeng/image';
 import {Tooltip} from 'primeng/tooltip';
@@ -57,7 +58,15 @@ export class CoverSearchComponent implements OnInit {
   ngOnInit() {
     this.bookId = this.dynamicDialogConfig.data.bookId;
     const book = this.bookService.getBookByIdFromState(this.bookId);
+    if (book) {
+      this.start(book);
+    } else {
+      // A paged library may not have loaded it.
+      this.bookService.getBook(this.bookId).subscribe({next: loaded => this.start(loaded), error: () => this.start(undefined)});
+    }
+  }
 
+  private start(book: Book | undefined) {
     // Use explicitly provided coverType, or auto-detect based on primary file
     if (this.dynamicDialogConfig.data.coverType) {
       this.coverType = this.dynamicDialogConfig.data.coverType;

@@ -62,7 +62,7 @@ export class MetadataReviewDialogComponent implements OnInit {
         this.proposals = task.proposals || [];
         const bookIds = new Set(this.proposals.map(p => p.bookId));
 
-        this.bookService.bookState$
+        this.bookService.bookStateWithBooks([...bookIds])
           .pipe(
             map(bookState => bookState.books?.filter(book => bookIds.has(book.id)) ?? []),
             takeUntilDestroyed(this.destroyRef)

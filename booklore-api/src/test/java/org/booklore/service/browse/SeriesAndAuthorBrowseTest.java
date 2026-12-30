@@ -7,6 +7,8 @@ import org.booklore.model.dto.Book;
 import org.booklore.model.dto.BookLoreUser;
 import org.booklore.model.dto.Library;
 import org.booklore.model.dto.browse.AuthorBookStats;
+import org.booklore.model.dto.browse.MetadataValues;
+import org.booklore.model.dto.browse.MetadataValues.ValueCount;
 import org.booklore.model.dto.browse.SeriesPage;
 import org.booklore.model.entity.AuthorEntity;
 import org.booklore.model.entity.BookEntity;
@@ -16,6 +18,7 @@ import org.booklore.model.entity.CategoryEntity;
 import org.booklore.model.entity.LibraryEntity;
 import org.booklore.model.entity.LibraryPathEntity;
 import org.booklore.model.entity.UserBookProgressEntity;
+import org.booklore.model.enums.MergeMetadataType;
 import org.booklore.model.enums.ReadStatus;
 import org.booklore.repository.BookOpdsRepositoryDataJpaTest;
 import org.junit.jupiter.api.AfterEach;
@@ -40,7 +43,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * The series browser, series page and author browser figures the server works out for the web app,
- * which match what the web app worked out from the full book list; and the bulk ISBN import's check.
+ * which match what the web app worked out from the full book list; the bulk ISBN import's check; and
+ * the metadata manager's values.
  */
 @SpringBootTest(classes = {
         BookloreApplication.class
@@ -79,6 +83,8 @@ class SeriesAndAuthorBrowseTest {
     private AuthorStatsService authorStats;
     @Autowired
     private ExistingIsbnService existingIsbns;
+    @Autowired
+    private MetadataValueService metadataValues;
 
     @PersistenceContext
     private EntityManager em;
@@ -246,6 +252,42 @@ class SeriesAndAuthorBrowseTest {
         // Not the user's library: nothing, even though a book there has the ISBN.
         assertThat(existingIsbns.existing(hiddenLibrary.getId(), List.of("9780000000002"))).isEmpty();
         assertThat(existingIsbns.existing(library.getId(), List.of())).isEmpty();
+    }
+
+    @Test
+    void metadataValuesKeepEachSpellingWithItsBookCount() {
+        BookEntity one = book(library, "One", "Alpha Saga", 1f, DAY_1, "Ann Zed");
+        BookEntity two = book(library, "Two", "alpha saga", 2f, DAY_1, "Ann Zed", "Bo Ray");
+        BookEntity three = book(library, "Three", "Alpha Saga", 3f, DAY_1, "ann zed");
+        BookEntity hidden = book(hiddenLibrary, "Hidden", "Hidden Saga", 1f, DAY_1, "Ann Zed");
+        one.getMetadata().setCategories(new HashSet<>(Set.of(category("Mystery"))));
+        two.getMetadata().setCategories(new HashSet<>(Set.of(category("Mystery"), category("Drama"))));
+        hidden.getMetadata().setCategories(new HashSet<>(Set.of(category("Drama"))));
+        one.getMetadata().setPublisher("North Press");
+        two.getMetadata().setPublisher("");
+        three.getMetadata().setLanguage("en");
+        em.flush();
+        signInAsReader();
+
+        MetadataValues values = metadataValues.values();
+        // Most books first, then by name; spellings that differ in case stay apart; the hidden library's
+        // books don't count.
+        assertThat(values.authors()).containsExactly(new ValueCount("Ann Zed", 2), new ValueCount("ann zed", 1),
+                new ValueCount("Bo Ray", 1));
+        assertThat(values.series()).containsExactly(new ValueCount("Alpha Saga", 2), new ValueCount("alpha saga", 1));
+        assertThat(values.categories()).containsExactly(new ValueCount("Mystery", 2), new ValueCount("Drama", 1));
+        // Empty text isn't a value.
+        assertThat(values.publishers()).containsExactly(new ValueCount("North Press", 1));
+        assertThat(values.languages()).containsExactly(new ValueCount("en", 1));
+        assertThat(values.moods()).isEmpty();
+        assertThat(values.tags()).isEmpty();
+
+        // Books with any of the values, each once.
+        assertThat(metadataValues.bookCount(MergeMetadataType.categories, List.of("Mystery", "Drama"))).isEqualTo(2);
+        assertThat(metadataValues.bookCount(MergeMetadataType.authors, List.of("Ann Zed", "ann zed"))).isEqualTo(3);
+        assertThat(metadataValues.bookCount(MergeMetadataType.series, List.of("alpha saga"))).isEqualTo(1);
+        assertThat(metadataValues.bookCount(MergeMetadataType.series, List.of("Hidden Saga"))).isZero();
+        assertThat(metadataValues.bookCount(MergeMetadataType.publishers, List.of())).isZero();
     }
 
     private static List<String> names(SeriesPage page) {

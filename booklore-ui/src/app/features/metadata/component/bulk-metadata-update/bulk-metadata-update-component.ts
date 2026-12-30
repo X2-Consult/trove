@@ -15,7 +15,7 @@ import {AutoComplete} from 'primeng/autocomplete';
 import {AutoCompleteSelectEvent} from 'primeng/autocomplete';
 import {ProgressSpinner} from 'primeng/progressspinner';
 import {filter, take} from "rxjs/operators";
-import {BookBrowseService} from '../../../book/service/book-browse.service';
+import {BookBrowseService, LISTED_TITLES} from '../../../book/service/book-browse.service';
 import {LibraryPagingService} from '../../../book/service/library-paging.service';
 
 @Component({
@@ -153,9 +153,11 @@ export class BulkMetadataUpdateComponent implements OnInit {
     this.bookIds = this.config.data?.bookIds ?? [];
     this.serverSuggestions = this.libraryPaging.isEnabled();
     // Selected books on pages that weren't loaded come from the server.
-    this.books = this.bookService.getBooksByIdsFromState(this.bookIds);
-    if (this.serverSuggestions && this.books.length < this.bookIds.length) {
-      this.bookBrowse.booksByIds(this.bookIds).subscribe(books => this.books = books);
+    // Paged: just the first titles are listed, fetching any that aren't loaded; the edit goes by ID.
+    const listed = this.serverSuggestions ? this.bookIds.slice(0, LISTED_TITLES) : this.bookIds;
+    this.books = this.bookService.getBooksByIdsFromState(listed);
+    if (this.serverSuggestions && this.books.length < listed.length) {
+      this.bookBrowse.booksByIds(listed).subscribe(books => this.books = books);
     }
 
     this.metadataForm = this.fb.group({

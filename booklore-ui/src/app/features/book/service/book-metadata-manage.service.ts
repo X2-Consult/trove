@@ -11,6 +11,15 @@ import {TranslocoService} from '@jsverse/transloco';
 import {BookService} from './book.service';
 
 import {CoverWriteResult} from './cover-file-result';
+export type MetadataValueType = 'authors' | 'categories' | 'moods' | 'tags' | 'series' | 'publishers' | 'languages';
+
+export interface MetadataValueCount {
+  value: string;
+  count: number;
+}
+
+export type MetadataValues = Record<MetadataValueType, MetadataValueCount[]>;
+
 @Injectable({
   providedIn: 'root',
 })
@@ -119,6 +128,16 @@ export class BookMetadataManageService {
         this.bookService.refreshBooks();
       })
     );
+  }
+
+  /** Each kind of value as written, with how many books have it, for the metadata manager. */
+  getMetadataValues(): Observable<MetadataValues> {
+    return this.http.get<MetadataValues>(`${this.url}/metadata/manage/values`);
+  }
+
+  /** How many books have any of these values of one kind, as written. */
+  countBooksWithValues(metadataType: MetadataValueType, values: string[]): Observable<number> {
+    return this.http.post<number>(`${this.url}/metadata/manage/book-count`, {metadataType, values});
   }
 
   /*------------------ Cover Operations ------------------*/

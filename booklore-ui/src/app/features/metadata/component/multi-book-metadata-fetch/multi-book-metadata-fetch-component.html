@@ -5,7 +5,7 @@
     </div>
     <div class="header-text">
       <h2 class="panel-title">Metadata Refresh Options</h2>
-      <p class="panel-description">{{ booksToShow.length }} books selected</p>
+      <p class="panel-description">{{ bookIds.length }} books selected</p>
     </div>
     <p-button
       icon="pi pi-times"
@@ -25,6 +25,9 @@
             <li>
               <span class="book-id">#{{ book.id }}</span>: {{ book.metadata?.title || 'Untitled' }}
             </li>
+          }
+          @if (bookIds.length > booksToShow.length) {
+            <li class="more-books">and {{ bookIds.length - booksToShow.length }} more</li>
           }
         </ul>
       </div>

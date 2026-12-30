@@ -10,6 +10,11 @@ import {BookStateService} from './book-state.service';
 /** The server's largest page; also the most values a facet lists at once. */
 export const MAX_BROWSE_PAGE_SIZE = 1000;
 const BATCH_SIZE = 500;
+/**
+ * Dialogs for a selection list at most this many of its titles, so selecting thousands of books
+ * doesn't load them all just to list them; the action itself goes by ID.
+ */
+export const LISTED_TITLES = 100;
 
 /**
  * The server's book browse endpoints. Books from a page are kept in the book state (see
@@ -118,19 +123,24 @@ export class BookBrowseService {
     if (missing.length === 0) {
       return of(ids.map(id => known.get(id)!));
     }
-    const batches: Observable<Book[]>[] = [];
-    for (let i = 0; i < missing.length; i += BATCH_SIZE) {
-      const batch = missing.slice(i, i + BATCH_SIZE);
-      batches.push(this.http.get<Book[]>(`${this.url}/batch`, {params: new HttpParams().set('ids', batch.join(','))}));
-    }
-    return forkJoin(batches).pipe(
-      map(results => results.flat()),
+    return this.fetchByIds(missing).pipe(
       tap(books => this.bookState.rememberBooks(books)),
       map(books => {
         books.forEach(book => known.set(book.id, book));
         return ids.map(id => known.get(id)).filter((book): book is Book => !!book);
       })
     );
+  }
+
+  /** Books by id from the server, in batches, whether they're loaded or not. Books that are gone are left out. */
+  fetchByIds(ids: number[]): Observable<Book[]> {
+    if (ids.length === 0) return of([]);
+    const batches: Observable<Book[]>[] = [];
+    for (let i = 0; i < ids.length; i += BATCH_SIZE) {
+      const batch = ids.slice(i, i + BATCH_SIZE);
+      batches.push(this.http.get<Book[]>(`${this.url}/batch`, {params: new HttpParams().set('ids', batch.join(','))}));
+    }
+    return forkJoin(batches).pipe(map(results => results.flat()));
   }
 
   private params(request: BrowseRequest): HttpParams {

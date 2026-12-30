@@ -10,7 +10,8 @@ import {ConfirmDialogModule} from 'primeng/confirmdialog';
 import {ConfirmationService, MessageService, PrimeTemplate} from 'primeng/api';
 import {PageTitleService} from "../../../../shared/service/page-title.service";
 import {BookService} from '../../../book/service/book.service';
-import {BookMetadataManageService} from '../../../book/service/book-metadata-manage.service';
+import {BookMetadataManageService, MetadataValueCount, MetadataValues} from '../../../book/service/book-metadata-manage.service';
+import {LibraryPagingService} from '../../../book/service/library-paging.service';
 import {Book} from '../../../book/model/book.model';
 import {FormsModule} from '@angular/forms';
 import {Tooltip} from 'primeng/tooltip';
@@ -76,6 +77,13 @@ export class MetadataManagerComponent implements OnInit, OnDestroy {
   private route = inject(ActivatedRoute);
   private pageTitle = inject(PageTitleService);
   private readonly t = inject(TranslocoService);
+  private readonly libraryPaging = inject(LibraryPagingService);
+
+  /** Paged: the values and their counts come from the server, not from the whole library. */
+  private readonly paged = this.libraryPaging.isEnabled();
+  /** Paged: how many books the selected values are on, once the server has said. */
+  private selectionBookCount: number | null = null;
+  private selectionCountRequest?: Subscription;
 
   private routeSub!: Subscription;
 
@@ -163,10 +171,21 @@ export class MetadataManagerComponent implements OnInit, OnDestroy {
 
   ngOnDestroy(): void {
     this.routeSub.unsubscribe();
+    this.selectionCountRequest?.unsubscribe();
   }
 
   loadMetadata() {
     this.loading = true;
+    if (this.paged) {
+      this.bookMetadataManageService.getMetadataValues().subscribe({
+        next: values => {
+          this.applyValues(values);
+          this.loading = false;
+        },
+        error: () => this.loading = false
+      });
+      return;
+    }
     this.bookService.bookState$.subscribe(state => {
       if (state.loaded && state.books) {
         this.extractMetadata(state.books);
@@ -211,6 +230,18 @@ export class MetadataManagerComponent implements OnInit, OnDestroy {
     this.languages = this.mapToItems(languagesMap);
   }
 
+  private applyValues(values: MetadataValues) {
+    const items = (list: MetadataValueCount[] | undefined): MetadataItem[] =>
+      (list ?? []).map(({value, count}) => ({value, count, bookIds: [], selected: false}));
+    this.authors = items(values.authors);
+    this.categories = items(values.categories);
+    this.moods = items(values.moods);
+    this.tags = items(values.tags);
+    this.series = items(values.series);
+    this.publishers = items(values.publishers);
+    this.languages = items(values.languages);
+  }
+
   private addToMap(map: Map<string, Set<number>>, values: string[] | undefined, bookId: number) {
     if (!values) return;
     values.forEach(value => {
@@ -249,6 +280,7 @@ export class MetadataManagerComponent implements OnInit, OnDestroy {
 
     this.currentMergeType = type;
     this.mergeTarget = selected[0].value;
+    this.countSelection(type, selected);
     this.showMergeDialog = true;
   }
 
@@ -276,6 +308,7 @@ export class MetadataManagerComponent implements OnInit, OnDestroy {
       }
       this.currentMergeType = type;
       this.currentDeleteItem = null;
+      this.countSelection(type, selected);
       this.showDeleteDialog = true;
     }
   }
@@ -402,7 +435,7 @@ export class MetadataManagerComponent implements OnInit, OnDestroy {
   private performMerge(targetValues: string[]) {
     const selected = this.getSelectedItems(this.currentMergeType);
     const valuesToMerge = selected.map(s => s.value);
-    const affectedBooks = this.getTotalAffectedBooks(selected);
+    const affectedBooks = this.getTotalAffectedBooks(selected) ?? countSum(selected);
     const operation = targetValues.length === 1 ? 'merge' : 'merge/split';
 
     this.loading = true;
@@ -463,7 +496,7 @@ export class MetadataManagerComponent implements OnInit, OnDestroy {
     const itemCount = valuesToDelete.length;
     const affectedBooks = this.currentDeleteItem
       ? this.currentDeleteItem.count
-      : this.getTotalAffectedBooks(this.getSelectedItems(this.currentMergeType));
+      : this.getTotalAffectedBooks(this.getSelectedItems(this.currentMergeType)) ?? countSum(this.getSelectedItems(this.currentMergeType));
 
     this.loading = true;
     this.deletingInProgress = true;
@@ -623,11 +656,33 @@ export class MetadataManagerComponent implements OnInit, OnDestroy {
     return type === 'series' || type === 'publishers' || type === 'languages';
   }
 
-  protected getTotalAffectedBooks(items: MetadataItem[]): number {
+  /**
+   * The number of books these values are on, each book once. Paged, the server counts them when
+   * the merge or delete dialog opens: null until it has.
+   */
+  protected getTotalAffectedBooks(items: MetadataItem[]): number | null {
+    if (this.paged) {
+      return items.length === 1 ? items[0].count : this.selectionBookCount;
+    }
     const uniqueBookIds = new Set<number>();
     items.forEach(item => {
       item.bookIds.forEach(bookId => uniqueBookIds.add(bookId));
     });
     return uniqueBookIds.size;
   }
+
+  /** Paged: asks the server how many books the selected values are on. */
+  private countSelection(type: MetadataType, items: MetadataItem[]): void {
+    if (!this.paged) return;
+    this.selectionBookCount = null;
+    this.selectionCountRequest?.unsubscribe();
+    if (items.length < 2) return;
+    this.selectionCountRequest = this.bookMetadataManageService.countBooksWithValues(type, items.map(item => item.value))
+      .subscribe({next: count => this.selectionBookCount = count, error: () => this.selectionBookCount = null});
+  }
+}
+
+/** The values' book counts added up: a book with two of them counts twice. Only if the server's count is missing. */
+function countSum(items: MetadataItem[]): number {
+  return items.reduce((sum, item) => sum + item.count, 0);
 }

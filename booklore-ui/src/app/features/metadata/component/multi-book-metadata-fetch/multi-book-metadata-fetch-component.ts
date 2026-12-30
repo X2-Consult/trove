@@ -6,6 +6,8 @@ import {MetadataRefreshOptions} from '../../model/request/metadata-refresh-optio
 
 import {DynamicDialogConfig, DynamicDialogRef} from 'primeng/dynamicdialog';
 import {BookService} from '../../../book/service/book.service';
+import {BookBrowseService, LISTED_TITLES} from '../../../book/service/book-browse.service';
+import {LibraryPagingService} from '../../../book/service/library-paging.service';
 import {AppSettingsService} from '../../../../shared/service/app-settings.service';
 import {Book} from '../../../book/model/book.model';
 import {FormsModule} from '@angular/forms';
@@ -30,6 +32,8 @@ export class MultiBookMetadataFetchComponent implements OnInit, OnDestroy {
   private dynamicDialogConfig = inject(DynamicDialogConfig);
   dialogRef = inject(DynamicDialogRef);
   private bookService = inject(BookService);
+  private bookBrowse = inject(BookBrowseService);
+  private libraryPaging = inject(LibraryPagingService);
   private appSettingsService = inject(AppSettingsService);
   expanded = false;
 
@@ -37,7 +41,13 @@ export class MultiBookMetadataFetchComponent implements OnInit, OnDestroy {
     this.bookIds = this.dynamicDialogConfig.data.bookIds;
     this.metadataRefreshType = this.dynamicDialogConfig.data.metadataRefreshType;
 
-    this.booksToShow = this.bookService.getBooksByIdsFromState(this.bookIds);
+    // Paged: just the first titles are listed, fetching any that aren't loaded; the refresh goes by ID.
+    const paged = this.libraryPaging.isEnabled();
+    const listed = paged ? this.bookIds.slice(0, LISTED_TITLES) : this.bookIds;
+    this.booksToShow = this.bookService.getBooksByIdsFromState(listed);
+    if (paged && this.booksToShow.length < listed.length) {
+      this.bookBrowse.booksByIds(listed).subscribe(books => this.booksToShow = books);
+    }
 
     this.appSettingsService.appSettings$
       .pipe(takeUntil(this.destroy$))

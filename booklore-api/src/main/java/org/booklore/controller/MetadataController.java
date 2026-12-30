@@ -18,6 +18,9 @@ import org.booklore.service.metadata.BookMetadataUpdater;
 import org.booklore.service.metadata.IdentifierConflictService;
 import org.booklore.service.metadata.IdentifierRepairService;
 import org.booklore.service.metadata.MetadataManagementService;
+import org.booklore.service.browse.MetadataValueService;
+import org.booklore.model.dto.browse.MetadataValues;
+import org.booklore.model.enums.MergeMetadataType;
 import org.booklore.service.metadata.MetadataMatchService;
 import io.swagger.v3.oas.annotations.Operation;
 import jakarta.validation.Valid;
@@ -48,6 +51,7 @@ public class MetadataController {
     private final MetadataMatchService metadataMatchService;
     private final BookRepository bookRepository;
     private final MetadataManagementService metadataManagementService;
+    private final MetadataValueService metadataValueService;
     private final AuditService auditService;
     private final IdentifierConflictService identifierConflictService;
     private final IdentifierRepairService identifierRepairService;
@@ -172,6 +176,27 @@ public class MetadataController {
     public ResponseEntity<Void> mergeMetadata(@Parameter(description = "Merge metadata request") @Validated @RequestBody MergeMetadataRequest request) {
         metadataManagementService.consolidateMetadata(request.getMetadataType(), request.getTargetValues(), request.getValuesToMerge());
         return ResponseEntity.noContent().build();
+    }
+
+    @Operation(summary = "List metadata values", description = "Each author, genre, mood, tag, series, publisher and language as written, "
+            + "with how many books you can see have it, most first. Spellings that differ only in case are listed apart. For the metadata manager.")
+    @ApiResponse(responseCode = "200", description = "The values of each kind")
+    @GetMapping("/metadata/manage/values")
+    @PreAuthorize("@securityUtil.canEditMetadata() or @securityUtil.canBulkEditMetadata() or @securityUtil.isAdmin()")
+    public ResponseEntity<MetadataValues> getMetadataValues() {
+        return ResponseEntity.ok(metadataValueService.values());
+    }
+
+    public record MetadataBookCountRequest(MergeMetadataType metadataType, List<String> values) {
+    }
+
+    @Operation(summary = "Count books with metadata values", description = "How many books you can see have any of the given values "
+            + "(at most 20,000) of one kind, as written. For the books a merge or delete in the metadata manager changes.")
+    @ApiResponse(responseCode = "200", description = "The number of books")
+    @PostMapping("/metadata/manage/book-count")
+    @PreAuthorize("@securityUtil.canEditMetadata() or @securityUtil.canBulkEditMetadata() or @securityUtil.isAdmin()")
+    public ResponseEntity<Long> countBooksWithMetadataValues(@RequestBody MetadataBookCountRequest request) {
+        return ResponseEntity.ok(metadataValueService.bookCount(request.metadataType(), request.values()));
     }
 
     @Operation(summary = "Delete metadata values", description = "Delete metadata values. Requires metadata edit permission or admin.")
