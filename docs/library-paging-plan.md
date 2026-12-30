@@ -2,8 +2,8 @@
 
 **Status:** approved 28 December 2026 (see [Decisions](#decisions)). Stage 1 is built: the server side
 (paging, filters, sorts, search, sidebar counts, the admin switch and migration V20) and the web app side
-(see [Stage 1 in the web app](#stage-1-in-the-web-app)). Stage 2 is built (see
-[Stage 2 as built](#stage-2-as-built)). Stages 3 and 4 are next.
+(see [Stage 1 in the web app](#stage-1-in-the-web-app)). Stages 2 and 3 are built (see
+[Stage 2 as built](#stage-2-as-built) and [Stage 3 as built](#stage-3-as-built)). Stage 4 is next.
 
 The web app loads every book in the library in one request, then filters, sorts, searches and counts in
 the browser. This plan moves that work to the server, so the web app only ever loads the page of books
@@ -141,6 +141,8 @@ and for screens not yet moved.
 | `GET /api/v1/series/books?name=` | Stage 2: every book with a series name, for the series page |
 | `GET /api/v1/authors/stats` | Stage 2: the author browser's figures for each author name |
 | `POST /api/v1/books/existing-isbns` | Stage 2: which of a list of ISBNs a library already has, for the bulk ISBN import |
+| `GET /api/v1/books/metadata/manage/values` | Stage 3: the metadata manager's values of each kind, as written, with their book counts |
+| `POST /api/v1/books/metadata/manage/book-count` | Stage 3: how many books have any of the given values, for a merge or delete |
 
 Details:
 
@@ -323,6 +325,45 @@ reading progress on, and the author page couldn't load an author with an empty n
 move to IDs plus `/books/batch`, and "apply to everything matching a filter" for very large
 selections.
 
+### Stage 3 as built
+
+With the admin switch off, these work from the full list as before.
+
+- **Metadata manager:** its seven lists (authors, genres, moods, tags, series, publishers and
+  languages) come from `/metadata/manage/values` in one request, over the books the user can see.
+  Unlike the sidebar's filter values, spellings that differ only in case stay apart, since the
+  manager is where they're found and merged (on dev, 69 genre names and 4 author names are the same
+  as another apart from case). When a merge or delete dialog for several values opens, the number
+  of books it changes comes from `/metadata/manage/book-count`, each book counted once.
+- **After a merge or delete,** and after a library's settings change, the web app used to download
+  the whole library again. Paged, it fetches again only the books it holds, through `/books/batch`;
+  pages showing them update in place, and pages and counts that a book leaving changes load again.
+- **Bulk metadata edit and metadata refresh dialogs:** the number selected comes from the selection,
+  and the list of titles shows the first 100, fetching any that aren't loaded, then "and N more".
+  Before, selecting every book loaded every book just to list their titles. The edit and the refresh
+  themselves go by ID, as they did.
+- **Metadata review dialog** (reviewing fetched metadata) fetches the books it reviews that aren't
+  loaded.
+- **Cover search** fetches its book if it isn't loaded, to fill in the title and author.
+
+The plan also had "apply to everything matching a filter" for very large selections. It isn't
+needed: every bulk action already sends book IDs, and the IDs of every book in a 50,000-book library
+are about 300 KB. Only the dialogs that listed every selected book needed changing. The multi-book
+metadata editor and the file mover still fetch every selected book, because they show and change
+each one.
+
+**Checked on the copy of dev:**
+
+- All seven lists have the same values and counts as the manager's own code over the full list
+  (748 authors, 1,158 genres, 3 moods, 4 tags, 916 series, 440 publishers, 11 languages). They load
+  in about half a second (128 KB), against 4.8 MB for the full list.
+- Book counts for 175 random selections of 2 to 30 values, and for "select all" on each list, match
+  the number of distinct books the old code counted.
+- In a headless browser, none of these requested the full list: the metadata manager and its merge
+  and delete dialogs, a reload after a change, the bulk edit and refresh dialogs with all 4,510
+  books selected (one batch request each), the review dialog and cover search for books that weren't
+  loaded. With the switch off, the manager shows the same lists and counts as before.
+
 **Stage 4: stats.** The 24 chart components move to server-side totals (counts by year, genre,
 rating and so on) instead of computing them from the full list.
 
@@ -402,6 +443,11 @@ doesn't work today.
   different authors into one card per author.
 - The sidebar's counts include the search, so each count is what clicking that value would show.
   Today they ignore the search.
+
+**Metadata manager**
+
+- Values with the same book count are in alphabetical order. Before, they came in the order the
+  library listed their books.
 
 **Series browser**
 
