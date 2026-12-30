@@ -53,13 +53,14 @@
     "metadataScore": {
         "title": "Rezultat metapodataka",
         "description": "Kvaliteta metapodataka knjiga u vašoj knjižnici",
+        "clickHint": "Kliknite raspon da vidite njegove knjige.",
         "noData": "Nema dostupnih podataka o rezultatu metapodataka.",
         "tooltipLabel": "{{ value }} knjiga ({{ percentage }}%)",
         "excellent": "Izvrsno (90-100%)",
         "good": "Dobro (70-89%)",
         "fair": "Prosječno (50-69%)",
-        "poor": "Loše (25-49%)",
-        "veryPoor": "Vrlo loše (0-24%)"
+        "poor": "Loše (30-49%)",
+        "veryPoor": "Vrlo loše (0-29%)"
     },
     "pageCount": {
         "title": "Raspodjela broja stranica",

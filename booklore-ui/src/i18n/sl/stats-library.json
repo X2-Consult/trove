@@ -53,13 +53,14 @@
     "metadataScore": {
         "title": "Kakovost metapodatkov",
         "description": "Kakovost metapodatkov knjig v tvoji knjižnici",
+        "clickHint": "Kliknite razpon, da vidite njegove knjige.",
         "noData": "Podatki o kakovosti metapodatkov niso na voljo.",
         "tooltipLabel": "{{ value }} knjig ({{ percentage }} %)",
         "excellent": "Odlično (90–100 %)",
         "good": "Dobro (70–89 %)",
         "fair": "Zadovoljivo (50–69 %)",
-        "poor": "Slabo (25–49 %)",
-        "veryPoor": "Zelo slabo (0–24 %)"
+        "poor": "Slabo (30–49 %)",
+        "veryPoor": "Zelo slabo (0–29 %)"
     },
     "pageCount": {
         "title": "Porazdelitev števila strani",

@@ -53,13 +53,14 @@
   "metadataScore": {
     "title": "Metadata Score",
     "description": "Quality of book metadata in your library",
+    "clickHint": "Click a band to see its books.",
     "noData": "No metadata score data available.",
     "tooltipLabel": "{{ value }} books ({{ percentage }}%)",
     "excellent": "Excellent (90-100%)",
     "good": "Good (70-89%)",
     "fair": "Fair (50-69%)",
-    "poor": "Poor (25-49%)",
-    "veryPoor": "Very Poor (0-24%)"
+    "poor": "Poor (30-49%)",
+    "veryPoor": "Very Poor (0-29%)"
   },
   "pageCount": {
     "title": "Page Count Distribution",

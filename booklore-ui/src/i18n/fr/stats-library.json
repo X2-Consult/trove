@@ -53,13 +53,14 @@
     "metadataScore": {
         "title": "Score de métadonnées",
         "description": "Qualité des métadonnées des livres dans votre bibliothèque",
+        "clickHint": "Cliquez sur une tranche pour voir ses livres.",
         "noData": "Aucune donnée de score de métadonnées disponible.",
         "tooltipLabel": "{{ value }} livres ({{ percentage }}%)",
         "excellent": "Excellent (90-100%)",
         "good": "Bon (70-89%)",
         "fair": "Moyen (50-69%)",
-        "poor": "Faible (25-49%)",
-        "veryPoor": "Très faible (0-24%)"
+        "poor": "Faible (30-49%)",
+        "veryPoor": "Très faible (0-29%)"
     },
     "pageCount": {
         "title": "Distribution du nombre de pages",

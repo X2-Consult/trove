@@ -53,6 +53,7 @@
     "metadataScore": {
         "title": "",
         "description": "",
+        "clickHint": "",
         "noData": "",
         "tooltipLabel": "",
         "excellent": "",

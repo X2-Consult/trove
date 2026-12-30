@@ -53,13 +53,14 @@
     "metadataScore": {
         "title": "Punteggio metadati",
         "description": "Qualità dei metadati dei libri nella tua libreria",
+        "clickHint": "Fai clic su una fascia per vederne i libri.",
         "noData": "Nessun dato sul punteggio metadati disponibile.",
         "tooltipLabel": "{{ value }} libri ({{ percentage }}%)",
         "excellent": "Eccellente (90-100%)",
         "good": "Buono (70-89%)",
         "fair": "Discreto (50-69%)",
-        "poor": "Scarso (25-49%)",
-        "veryPoor": "Molto scarso (0-24%)"
+        "poor": "Scarso (30-49%)",
+        "veryPoor": "Molto scarso (0-29%)"
     },
     "pageCount": {
         "title": "Distribuzione numero pagine",

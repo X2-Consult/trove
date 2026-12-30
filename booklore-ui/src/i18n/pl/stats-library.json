@@ -53,13 +53,14 @@
     "metadataScore": {
         "title": "Jakość metadanych",
         "description": "Jakość metadanych książek w Twojej bibliotece",
+        "clickHint": "Kliknij przedział, aby zobaczyć jego książki.",
         "noData": "Brak danych o jakości metadanych.",
         "tooltipLabel": "{{ value }} książek ({{ percentage }}%)",
         "excellent": "Doskonała (90-100%)",
         "good": "Dobra (70-89%)",
         "fair": "Średnia (50-69%)",
-        "poor": "Słaba (25-49%)",
-        "veryPoor": "Bardzo słaba (0-24%)"
+        "poor": "Słaba (30-49%)",
+        "veryPoor": "Bardzo słaba (0-29%)"
     },
     "pageCount": {
         "title": "Rozkład liczby stron",

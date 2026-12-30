@@ -53,13 +53,14 @@
     "metadataScore": {
         "title": "元数据评分",
         "description": "书库中书籍元数据的质量",
+        "clickHint": "点击某个区间查看其中的书籍。",
         "noData": "暂无元数据评分数据。",
         "tooltipLabel": "{{ value }} 本（{{ percentage }}%）",
         "excellent": "优秀 (90-100%)",
         "good": "良好 (70-89%)",
         "fair": "一般 (50-69%)",
-        "poor": "较差 (25-49%)",
-        "veryPoor": "很差 (0-24%)"
+        "poor": "较差 (30-49%)",
+        "veryPoor": "很差 (0-29%)"
     },
     "pageCount": {
         "title": "页数分布",

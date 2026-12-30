@@ -53,13 +53,14 @@
     "metadataScore": {
         "title": "Metadatapoang",
         "description": "Kvalitet pa bokmetadata i ditt bibliotek",
+        "clickHint": "Klicka på ett intervall för att se dess böcker.",
         "noData": "Ingen metadatapoangdata tillganglig.",
         "tooltipLabel": "{{ value }} bocker ({{ percentage }}%)",
         "excellent": "Utmarkt (90-100%)",
         "good": "Bra (70-89%)",
         "fair": "Godkant (50-69%)",
-        "poor": "Daligt (25-49%)",
-        "veryPoor": "Mycket daligt (0-24%)"
+        "poor": "Daligt (30-49%)",
+        "veryPoor": "Mycket daligt (0-29%)"
     },
     "pageCount": {
         "title": "Sidantalfordelning",

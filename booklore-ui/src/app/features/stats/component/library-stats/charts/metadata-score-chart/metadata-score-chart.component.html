@@ -7,6 +7,9 @@
         {{ t('title') }}
       </h3>
       <p class="chart-description">{{ t('description') }}</p>
+      @if (totalBooks > 0) {
+        <p class="chart-hint">{{ t('clickHint') }}</p>
+      }
     </div>
   </div>
 

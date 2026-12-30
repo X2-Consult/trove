@@ -53,13 +53,14 @@
     "metadataScore": {
         "title": "Metadaten-Bewertung",
         "description": "Qualität der Buchmetadaten in Ihrer Bibliothek",
+        "clickHint": "Klicken Sie auf einen Bereich, um seine Bücher zu sehen.",
         "noData": "Keine Metadaten-Bewertungsdaten verfügbar.",
         "tooltipLabel": "{{ value }} Bücher ({{ percentage }}%)",
         "excellent": "Ausgezeichnet (90-100%)",
         "good": "Gut (70-89%)",
         "fair": "Befriedigend (50-69%)",
-        "poor": "Mangelhaft (25-49%)",
-        "veryPoor": "Sehr mangelhaft (0-24%)"
+        "poor": "Mangelhaft (30-49%)",
+        "veryPoor": "Sehr mangelhaft (0-29%)"
     },
     "pageCount": {
         "title": "Seitenzahlverteilung",

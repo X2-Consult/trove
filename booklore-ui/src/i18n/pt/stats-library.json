@@ -53,13 +53,14 @@
     "metadataScore": {
         "title": "Pontuação de Metadados",
         "description": "Qualidade dos metadados dos livros na sua biblioteca",
+        "clickHint": "Clique em uma faixa para ver seus livros.",
         "noData": "Nenhum dado de pontuação de metadados disponível.",
         "tooltipLabel": "{{ value }} livros ({{ percentage }}%)",
         "excellent": "Excelente (90-100%)",
         "good": "Bom (70-89%)",
         "fair": "Regular (50-69%)",
-        "poor": "Ruim (25-49%)",
-        "veryPoor": "Muito Ruim (0-24%)"
+        "poor": "Ruim (30-49%)",
+        "veryPoor": "Muito Ruim (0-29%)"
     },
     "pageCount": {
         "title": "Distribuição de Páginas",

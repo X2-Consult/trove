@@ -53,13 +53,14 @@
     "metadataScore": {
         "title": "メタデータスコア",
         "description": "ライブラリ内の書籍メタデータの品質",
+        "clickHint": "範囲をクリックすると、その本が表示されます。",
         "noData": "メタデータスコアのデータがありません。",
         "tooltipLabel": "{{ value }}冊 ({{ percentage }}%)",
         "excellent": "優秀 (90-100%)",
         "good": "良好 (70-89%)",
         "fair": "普通 (50-69%)",
-        "poor": "不良 (25-49%)",
-        "veryPoor": "非常に不良 (0-24%)"
+        "poor": "不良 (30-49%)",
+        "veryPoor": "非常に不良 (0-29%)"
     },
     "pageCount": {
         "title": "ページ数分布",
