@@ -64,7 +64,7 @@
           </li>
         }
         @if (userService.userState$ | async; as userState) {
-          @if (userState.user?.permissions?.canManageLibrary || userState.user?.permissions?.admin) {
+          @if (userState.user?.permissions?.canBulkEditMetadata || userState.user?.permissions?.admin) {
             <li>
               <a class="topbar-item" (click)="navigateToMetadataManager()" [pTooltip]="t('metadataManager')" tooltipPosition="bottom">
                 <i class="pi pi-sparkles topbar-icon"></i>
@@ -244,7 +244,7 @@
             }
           }
           @if (userService.userState$ | async; as userState) {
-            @if (userState.user?.permissions?.canManageLibrary || userState.user?.permissions?.admin) {
+            @if (userState.user?.permissions?.canBulkEditMetadata || userState.user?.permissions?.admin) {
               <li>
                 <button
                   class="mobile-menu-item"

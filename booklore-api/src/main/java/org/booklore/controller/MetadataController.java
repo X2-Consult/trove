@@ -182,7 +182,7 @@ public class MetadataController {
             + "with how many books you can see have it, most first. Spellings that differ only in case are listed apart. For the metadata manager.")
     @ApiResponse(responseCode = "200", description = "The values of each kind")
     @GetMapping("/metadata/manage/values")
-    @PreAuthorize("@securityUtil.canEditMetadata() or @securityUtil.canBulkEditMetadata() or @securityUtil.isAdmin()")
+    @PreAuthorize("@securityUtil.canBulkEditMetadata() or @securityUtil.isAdmin()")
     public ResponseEntity<MetadataValues> getMetadataValues() {
         return ResponseEntity.ok(metadataValueService.values());
     }
@@ -194,7 +194,7 @@ public class MetadataController {
             + "(at most 20,000) of one kind, as written. For the books a merge or delete in the metadata manager changes.")
     @ApiResponse(responseCode = "200", description = "The number of books")
     @PostMapping("/metadata/manage/book-count")
-    @PreAuthorize("@securityUtil.canEditMetadata() or @securityUtil.canBulkEditMetadata() or @securityUtil.isAdmin()")
+    @PreAuthorize("@securityUtil.canBulkEditMetadata() or @securityUtil.isAdmin()")
     public ResponseEntity<Long> countBooksWithMetadataValues(@RequestBody MetadataBookCountRequest request) {
         return ResponseEntity.ok(metadataValueService.bookCount(request.metadataType(), request.values()));
     }
