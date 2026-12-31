@@ -1,6 +1,7 @@
 # Server memory review: fix the Java server, or rewrite it?
 
-**Status:** review, 30 December 2026. Measured on the dev box; nothing here is built yet.
+**Status:** review, 30 December 2026, measured on the dev box. Step 1 of the fixes was built on 31
+December 2026 (see [Step 1 as built](#step-1-as-built)); not yet on prod.
 
 **Recommendation:** keep the Java server and fix the few places that load the whole library at once.
 At rest the server already uses about 430 MB with prod's settings. Its large spikes come from a
@@ -95,7 +96,8 @@ In order of value:
 1. **Stream the whole-library responses.** Write each book to the response as it's read from the
    database, in batches of about 1,000, instead of building the whole list first. Memory then stays
    flat whatever the library size, and the first bytes arrive sooner. This applies to the full list
-   and the stats list. The Komga API should page in the database, as OPDS already does.
+   and the stats list. The Komga API should page in the database, as OPDS already does. (Built:
+   see [Step 1 as built](#step-1-as-built).)
 2. **Cap the heap on prod.** Replace `MaxRAMPercentage=60` with a fixed `-Xmx`, so one burst can't
    take several gigabytes of a box shared with Postgres and Bookshelf. With today's code, 768 MB is
    safe for prod's library size. After step 1, 512 MB should be enough for any size. Keep the
@@ -117,6 +119,68 @@ Not recommended now:
   a second. But Spring, Hibernate, PDFBox, the image decoders, Playwright and the audio tag library
   all depend on reflection and resources that a native build has to be told about. That makes it a
   large and fragile change, and the build itself needs several gigabytes of RAM and a long time.
+
+## Step 1 as built
+
+Built 31 December 2026; not yet on prod.
+
+- **The full list and the stats list are written a batch at a time.** A batch of books (500 for the
+  full list, 2,000 for the stats list) is read, written to the response and let go of before the
+  next, so the whole list is never in memory. The JSON is the same as before, book for book. This
+  was checked against the old code at 4,510 books, for an admin and for a user with a content
+  restriction, with and without descriptions. The books now come in ID order; before, the order
+  wasn't fixed.
+- **Shelf sizes are counted, not loaded.** Each book in the list carries its shelves, and each shelf
+  its number of books. That number came from loading every book on the shelf. Batching made that
+  happen once per batch, which at 58,630 books made the full list 2–3 times slower. It's now a count
+  query when the shelf's books aren't already loaded. The paged views gain too: they loaded each
+  shelf's books for every page.
+- **The Komga API reads a page at a time** (`KomgaBookIndex`). Which books a user can see comes from
+  the database, by the same rules as the paged views. Each book's series is worked out from a few
+  columns, and only the books on the page are loaded whole. Before, every request from anyone but an
+  admin loaded the whole library, and an admin's series list across libraries loaded it once for
+  each series on the page.
+- **Fixed along the way:** an admin's Komga series list for one library came back empty on Postgres.
+  The query that fetched each series' books was one Postgres rejects. All 917 series of the dev
+  library are now listed.
+
+Results at 58,630 books, with the same load as above:
+
+| Settings | Peak before | Peak after | Settled after |
+|---|---|---|---|
+| Prod's (heap up to 60% of RAM) | 4,249 MB | 1,235 MB | 442 MB |
+| Heap capped at 512 MB | not run | 767 MB | 470 MB |
+
+With a 1 GB cap, where the old code ran out of memory and stopped, an earlier build of this change
+peaked at 1,173 MB.
+
+The Komga API at 58,630 books, as the user with a restriction (old code capped at 1 GB, new at
+512 MB):
+
+| Request | Before | After |
+|---|---|---|
+| A page of 20 books | 14–23 s | 0.3–0.8 s |
+| A page of 20 series | 13 s | 1.4 s |
+| One series | 38 s | 0.7 s |
+| One series' books | 42 s | 0.4 s |
+| Peak memory | 1,348 MB | 479 MB |
+
+Timings, measured old and new alternately while the dev box was busy with a metadata job:
+
+- **Full list:** about as long as before (35–46 s against 30–46 s), but its first bytes arrive after
+  about 1 s instead of 25–40 s.
+- **Stats list:** about a quarter slower at 58,630 books (a median of about 19 s against 15 s), and
+  faster at 4,510 (2.3 s against 5.6 s).
+
+Trade-offs:
+
+- A streamed list holds a database connection until it's fully sent, not just while it's read. The
+  pool has 20 connections.
+- If something fails partway through, the client gets a cut-off response instead of an error
+  status. The web app treats both as a failed load.
+
+Next is step 2, capping the heap on prod: with this change, 512 MB handled the whole load at 58,630
+books.
 
 ## A rewrite
 
