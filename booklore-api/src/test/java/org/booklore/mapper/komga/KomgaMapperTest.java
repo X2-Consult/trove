@@ -49,6 +49,36 @@ class KomgaMapperTest {
     }
 
     @Test
+    void aBookIsListedUnderItsSeriesElseUnknownSeriesElseItsTitleElseItsMainFile() {
+        LibraryEntity library = new LibraryEntity();
+        library.setId(1L);
+        library.setFormatPriority(new ArrayList<>(List.of(BookFileType.PDF)));
+        BookEntity book = new BookEntity();
+        book.setLibrary(library);
+        book.setMetadata(BookMetadataEntity.builder().build());
+        BookFileEntity epub = new BookFileEntity();
+        epub.setFileName("first.epub");
+        epub.setBookType(BookFileType.EPUB);
+        epub.setBookFormat(true);
+        BookFileEntity pdf = new BookFileEntity();
+        pdf.setFileName("preferred.pdf");
+        pdf.setBookType(BookFileType.PDF);
+        pdf.setBookFormat(true);
+        book.setBookFiles(new ArrayList<>(List.of(epub, pdf)));
+
+        // Grouped (as set up): a book with no series is in "Unknown Series".
+        assertThat(mapper.getBookSeriesName(book)).isEqualTo("Unknown Series");
+        // Not grouped: its title, else its main file (the library prefers PDF).
+        assertThat(mapper.seriesName(null, "A Title", false, () -> "unused")).isEqualTo("A Title");
+        AppSettings ungrouped = new AppSettings();
+        ungrouped.setKomgaGroupUnknown(false);
+        when(appSettingService.getAppSettings()).thenReturn(ungrouped);
+        assertThat(mapper.getBookSeriesName(book)).isEqualTo("preferred.pdf");
+        assertThat(mapper.seriesName("A Saga", "A Title", false, () -> "unused")).isEqualTo("A Saga");
+        assertThat(mapper.seriesName("A Saga", null, true, () -> "unused")).isEqualTo("A Saga");
+    }
+
+    @Test
     void shouldHandleNullPageCountInMetadata() {
         // Given: A book with metadata that has null pageCount
         LibraryEntity library = new LibraryEntity();

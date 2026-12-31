@@ -16,6 +16,8 @@ import org.booklore.repository.LibraryRepository;
 import org.booklore.repository.UserRepository;
 import org.booklore.service.MagicShelfService;
 import org.booklore.service.appsettings.AppSettingService;
+import org.booklore.service.browse.BrowseScope;
+import org.booklore.service.browse.BrowseScopeFactory;
 import org.booklore.service.reader.CbxReaderService;
 import org.booklore.service.reader.PdfReaderService;
 import org.booklore.service.restriction.ContentRestrictionService;
@@ -50,13 +52,16 @@ public class KomgaService {
     private final AuthenticationService authenticationService;
     private final UserRepository userRepository;
     private final ContentRestrictionService contentRestrictionService;
+    private final BrowseScopeFactory scopeFactory;
+    private final KomgaBookIndex bookIndex;
 
     /**
      * The Trove user behind the OPDS account making the request. Komga clients sign in with OPDS
      * accounts, each belonging to a Trove user, and see what that user would in the app: their
-     * libraries, less anything their content restrictions hide. Admins see everything.
+     * libraries, less anything their content restrictions hide. Admins see everything. The scope
+     * says the same for database queries ({@link KomgaBookIndex}).
      */
-    private record Viewer(Long userId, boolean admin, Set<Long> libraryIds) {
+    private record Viewer(Long userId, boolean admin, Set<Long> libraryIds, BrowseScope scope) {
         boolean canSeeLibrary(Long libraryId) {
             return admin || libraryIds.contains(libraryId);
         }
@@ -73,7 +78,7 @@ public class KomgaService {
         boolean admin = user.getPermissions() != null && user.getPermissions().isPermissionAdmin();
         Set<Long> libraryIds = user.getLibraries() == null ? Set.of()
                 : user.getLibraries().stream().map(LibraryEntity::getId).collect(Collectors.toSet());
-        return new Viewer(userId, admin, libraryIds);
+        return new Viewer(userId, admin, libraryIds, scopeFactory.forUser(userId, admin, libraryIds));
     }
 
     private List<BookEntity> visible(Viewer viewer, List<BookEntity> books) {
@@ -118,15 +123,15 @@ public class KomgaService {
         // Get distinct series names directly from database (MUCH faster than loading all books).
         // That only works for admins: anyone else's series come from the books they can see.
         List<String> sortedSeriesNames;
-        Map<String, List<BookEntity>> visibleSeries = null;
+        // Each series' book IDs, from the books the user can see. Never the books' whole records: at
+        // 60,000 books those took gigabytes.
+        Map<String, List<Long>> seriesBookIds = null;
         if (!viewer.admin()) {
-            List<BookEntity> books = libraryId == null ? bookRepository.findAllWithMetadata()
-                    : viewer.canSeeLibrary(libraryId) ? bookRepository.findAllWithMetadataByLibraryId(libraryId) : List.of();
-            visibleSeries = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
-            for (BookEntity book : visible(viewer, books)) {
-                visibleSeries.computeIfAbsent(komgaMapper.getBookSeriesName(book), k -> new ArrayList<>()).add(book);
+            seriesBookIds = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
+            for (KomgaBookIndex.SeriesRow row : bookIndex.seriesRows(viewer.scope(), libraryId)) {
+                seriesBookIds.computeIfAbsent(row.seriesName(), k -> new ArrayList<>()).add(row.id());
             }
-            sortedSeriesNames = new ArrayList<>(visibleSeries.keySet());
+            sortedSeriesNames = new ArrayList<>(seriesBookIds.keySet());
         } else if (groupUnknown) {
             // Use optimized query that groups books without series as "Unknown Series"
             if (libraryId != null) {
@@ -169,41 +174,17 @@ public class KomgaService {
             actualSize = size;
         }
         
-        // Now load books only for the series on this page (optimized - only loads what's needed)
-        List<KomgaSeriesDto> content = new ArrayList<>();
-        for (String seriesName : pageSeriesNames) {
-            try {
-                // Load only the books for this specific series
-                List<BookEntity> seriesBooks;
-                if (visibleSeries != null) {
-                    seriesBooks = visibleSeries.get(seriesName);
-                } else if (libraryId != null) {
-                    if (groupUnknown) {
-                        seriesBooks = bookRepository.findBooksBySeriesNameGroupedByLibraryId(
-                            seriesName, libraryId, komgaMapper.getUnknownSeriesName());
-                    } else {
-                        seriesBooks = bookRepository.findBooksBySeriesNameUngroupedByLibraryId(
-                            seriesName, libraryId);
-                    }
-                } else {
-                    // For all libraries, need to load all books and filter (less common case)
-                    List<BookEntity> allBooks = bookRepository.findAllWithMetadata();
-                    seriesBooks = allBooks.stream()
-                            .filter(book -> komgaMapper.getBookSeriesName(book).equals(seriesName))
-                            .collect(Collectors.toList());
-                }
-                
-                if (!seriesBooks.isEmpty()) {
-                    Long libId = seriesBooks.get(0).getLibrary().getId();
-                    KomgaSeriesDto seriesDto = komgaMapper.toKomgaSeriesDto(seriesName, libId, seriesBooks);
-                    if (seriesDto != null) {
-                        content.add(seriesDto);
-                    }
-                }
-            } catch (Exception e) {
-                log.error("Error mapping series: {}", seriesName, e);
+        if (viewer.admin() && !pageSeriesNames.isEmpty()) {
+            // An admin's series names come from SQL above; they match the books' series names exactly.
+            // (Each series' books used to come from a query per series that Postgres rejected, so an
+            // admin's series in one library all came back empty.)
+            seriesBookIds = new HashMap<>();
+            for (KomgaBookIndex.SeriesRow row : bookIndex.seriesRows(viewer.scope(), libraryId)) {
+                seriesBookIds.computeIfAbsent(row.seriesName(), k -> new ArrayList<>()).add(row.id());
             }
         }
+
+        List<KomgaSeriesDto> content = seriesBookIds != null ? seriesDtos(pageSeriesNames, seriesBookIds) : List.of();
         
         log.debug("Mapped {} series DTOs for this page", content.size());
         
@@ -220,6 +201,54 @@ public class KomgaService {
                 .build();
     }
 
+    /**
+     * The series with these names, their books loaded by ID a batch at a time, the batch let go of
+     * once its series are mapped, so even an unpaged list never holds the whole library.
+     */
+    private List<KomgaSeriesDto> seriesDtos(List<String> names, Map<String, List<Long>> seriesBookIds) {
+        List<KomgaSeriesDto> content = new ArrayList<>();
+        int from = 0;
+        while (from < names.size()) {
+            int to = from;
+            List<Long> batch = new ArrayList<>();
+            while (to < names.size()) {
+                List<Long> ids = seriesBookIds.getOrDefault(names.get(to), List.of());
+                if (!batch.isEmpty() && batch.size() + ids.size() > KomgaBookIndex.LOAD_BATCH) {
+                    break;
+                }
+                batch.addAll(ids);
+                to++;
+            }
+            Map<Long, BookEntity> books = new HashMap<>();
+            bookIndex.load(batch).forEach(book -> books.put(book.getId(), book));
+            for (String seriesName : names.subList(from, to)) {
+                List<BookEntity> seriesBooks = seriesBookIds.getOrDefault(seriesName, List.of()).stream()
+                        .map(books::get).filter(Objects::nonNull).toList();
+                addSeries(content, seriesName, seriesBooks);
+            }
+            if (to < names.size()) {
+                bookIndex.release();
+            }
+            from = to;
+        }
+        return content;
+    }
+
+    /** Adds the series, if it has books; a series that can't be mapped is logged and left out. */
+    private void addSeries(List<KomgaSeriesDto> content, String seriesName, List<BookEntity> seriesBooks) {
+        try {
+            if (!seriesBooks.isEmpty()) {
+                Long libId = seriesBooks.get(0).getLibrary().getId();
+                KomgaSeriesDto seriesDto = komgaMapper.toKomgaSeriesDto(seriesName, libId, seriesBooks);
+                if (seriesDto != null) {
+                    content.add(seriesDto);
+                }
+            }
+        } catch (Exception e) {
+            log.error("Error mapping series: {}", seriesName, e);
+        }
+    }
+
     public KomgaSeriesDto getSeriesById(String seriesId) {
         // Parse seriesId to extract library and series name
         String[] parts = seriesId.split("-", 2);
@@ -230,17 +259,8 @@ public class KomgaService {
         Long libraryId = Long.parseLong(parts[0]);
         String seriesSlug = parts[1];
         
-        // Get books matching the series - optimized to query by series name
-        List<BookEntity> allSeriesBooks = visible(viewer(), bookRepository.findAllWithMetadataByLibraryId(libraryId));
-        
-        // Find the series name that matches this slug
-        List<BookEntity> seriesBooks = allSeriesBooks.stream()
-                .filter(book -> {
-                    String bookSeriesName = komgaMapper.getBookSeriesName(book);
-                    String bookSeriesSlug = NON_ALPHANUMERIC_PATTERN.matcher(bookSeriesName.toLowerCase()).replaceAll("-");
-                    return bookSeriesSlug.equals(seriesSlug);
-                })
-                .collect(Collectors.toList());
+        List<BookEntity> seriesBooks = bookIndex.load(
+                seriesRows(viewer(), libraryId, seriesSlug).stream().map(KomgaBookIndex.SeriesRow::id).toList());
         
         if (seriesBooks.isEmpty()) {
             throw new RuntimeException("Series not found");
@@ -261,23 +281,11 @@ public class KomgaService {
         Long libraryId = Long.parseLong(parts[0]);
         String seriesSlug = parts[1];
         
-        // Get all books for the library once
-        List<BookEntity> allBooks = visible(viewer(), bookRepository.findAllWithMetadataByLibraryId(libraryId));
-        
-        // Filter and sort books for this series
-        List<BookEntity> seriesBooks = allBooks.stream()
-                .filter(book -> {
-                    String bookSeriesName = komgaMapper.getBookSeriesName(book);
-                    String bookSeriesSlug = NON_ALPHANUMERIC_PATTERN.matcher(bookSeriesName.toLowerCase()).replaceAll("-");
-                    return bookSeriesSlug.equals(seriesSlug);
-                })
-                .sorted(Comparator.comparing(book -> {
-                    BookMetadataEntity metadata = book.getMetadata();
-                    return metadata != null && metadata.getSeriesNumber() != null 
-                         ? metadata.getSeriesNumber() 
-                         : 0f;
-                }))
-                .collect(Collectors.toList());
+        // The series' books in series order; only the page's are loaded whole.
+        List<Long> seriesBooks = seriesRows(viewer(), libraryId, seriesSlug).stream()
+                .sorted(Comparator.comparing((KomgaBookIndex.SeriesRow row) -> row.seriesNumber() != null ? row.seriesNumber() : 0f))
+                .map(KomgaBookIndex.SeriesRow::id)
+                .toList();
         
         // Handle unpaged mode
         int totalElements = seriesBooks.size();
@@ -288,7 +296,7 @@ public class KomgaService {
         
         if (unpaged) {
             // Return all books without pagination
-            content = seriesBooks.stream()
+            content = bookIndex.load(seriesBooks).stream()
                     .map(book -> komgaMapper.toKomgaBookDto(book))
                     .collect(Collectors.toList());
             actualPage = 0;
@@ -300,7 +308,7 @@ public class KomgaService {
             int fromIndex = Math.min(page * size, totalElements);
             int toIndex = Math.min(fromIndex + size, totalElements);
             
-            content = seriesBooks.subList(fromIndex, toIndex).stream()
+            content = bookIndex.load(seriesBooks.subList(fromIndex, toIndex)).stream()
                     .map(book -> komgaMapper.toKomgaBookDto(book))
                     .collect(Collectors.toList());
             actualPage = page;
@@ -321,22 +329,15 @@ public class KomgaService {
     }
 
     public KomgaPageableDto<KomgaBookDto> getAllBooks(Long libraryId, int page, int size) {
-        List<BookEntity> books;
-        
-        if (libraryId != null) {
-            books = bookRepository.findAllWithMetadataByLibraryId(libraryId);
-        } else {
-            books = bookRepository.findAllWithMetadata();
-        }
-        books = visible(viewer(), books);
-        
-        // Manual pagination
-        int totalElements = books.size();
+        // Paged in the database, in ID order: only the page's books are loaded.
+        BrowseScope scope = viewer().scope();
+        int totalElements = (int) bookIndex.count(scope, libraryId);
         int totalPages = (int) Math.ceil((double) totalElements / size);
         int fromIndex = Math.min(page * size, totalElements);
         int toIndex = Math.min(fromIndex + size, totalElements);
+        List<Long> ids = toIndex > fromIndex ? bookIndex.idPage(scope, libraryId, fromIndex, toIndex - fromIndex) : List.of();
         
-        List<KomgaBookDto> content = books.subList(fromIndex, toIndex).stream()
+        List<KomgaBookDto> content = bookIndex.load(ids).stream()
                 .map(book -> komgaMapper.toKomgaBookDto(book))
                 .collect(Collectors.toList());
         
@@ -351,6 +352,13 @@ public class KomgaService {
                 .last(page >= totalPages - 1)
                 .empty(content.isEmpty())
                 .build();
+    }
+
+    /** The books the user can see in a series of the library, by its ID's slug, in ID order. */
+    private List<KomgaBookIndex.SeriesRow> seriesRows(Viewer viewer, Long libraryId, String seriesSlug) {
+        return bookIndex.seriesRows(viewer.scope(), libraryId).stream()
+                .filter(row -> NON_ALPHANUMERIC_PATTERN.matcher(row.seriesName().toLowerCase()).replaceAll("-").equals(seriesSlug))
+                .toList();
     }
 
     public KomgaBookDto getBookById(Long bookId) {

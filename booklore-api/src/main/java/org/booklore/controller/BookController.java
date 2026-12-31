@@ -27,6 +27,9 @@ import org.booklore.service.book.BookFileAttachmentService;
 import org.booklore.service.browse.BookCountsService;
 import org.booklore.service.browse.ExistingIsbnService;
 import org.booklore.service.browse.StatsBookService;
+import org.booklore.service.book.BookListService;
+import tools.jackson.databind.SequenceWriter;
+import tools.jackson.databind.json.JsonMapper;
 import org.booklore.service.browse.BookSeriesCollapsePageFetcher;
 import org.booklore.service.browse.BrowseService;
 import org.booklore.service.book.BookService;
@@ -37,6 +40,9 @@ import org.booklore.service.metadata.BookMetadataService;
 import org.booklore.service.progress.ReadingProgressService;
 import org.booklore.service.recommender.BookRecommendationService;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.media.ArraySchema;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
@@ -52,14 +58,17 @@ import org.springframework.beans.propertyeditors.CustomCollectionEditor;
 import org.springframework.core.io.Resource;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.web.PageableDefault;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.bind.annotation.*;
 
+import java.io.IOException;
 import java.util.List;
 import java.util.Set;
+import java.util.function.Consumer;
 
 @Tag(name = "Books", description = "Endpoints for managing books, their metadata, progress, and recommendations")
 @RequestMapping("/api/v1/books")
@@ -81,6 +90,8 @@ public class BookController {
     private final BookCountsService bookCountsService;
     private final ExistingIsbnService existingIsbnService;
     private final StatsBookService statsBookService;
+    private final BookListService bookListService;
+    private final JsonMapper jsonMapper;
 
     public record ExistingIsbnsRequest(Long libraryId, List<String> isbns) {
     }
@@ -93,12 +104,28 @@ public class BookController {
     }
 
     @Operation(summary = "Get all books", description = "Retrieve a list of all books. Optionally include descriptions.")
-    @ApiResponse(responseCode = "200", description = "List of books returned successfully")
+    @ApiResponse(responseCode = "200", description = "List of books returned successfully",
+            content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE, array = @ArraySchema(schema = @Schema(implementation = Book.class))))
     @GetMapping
-    public ResponseEntity<List<Book>> getBooks(
+    public void getBooks(
             @Parameter(description = "Include book descriptions in the response")
-            @RequestParam(required = false, defaultValue = "false") boolean withDescription) {
-        return ResponseEntity.ok(bookService.getBookDTOs(withDescription));
+            @RequestParam(required = false, defaultValue = "false") boolean withDescription,
+            HttpServletResponse response) throws IOException {
+        writeInBatches(response, batches -> bookListService.forEachBatch(withDescription, batches));
+    }
+
+    /**
+     * Writes a JSON array of books a batch at a time as they're built, so a large library's list is
+     * never in memory whole: at 60,000 books, building it whole took gigabytes.
+     */
+    private void writeInBatches(HttpServletResponse response, Consumer<Consumer<List<Book>>> source) throws IOException {
+        response.setContentType(MediaType.APPLICATION_JSON_VALUE);
+        try (SequenceWriter books = jsonMapper.writer().writeValuesAsArray(response.getOutputStream())) {
+            source.accept(batch -> {
+                batch.forEach(books::write);
+                books.flush();
+            });
+        }
     }
 
     // Browse API, ported from Grimmory (grimmory-tools/grimmory): one page of books at a time, with the
@@ -230,10 +257,11 @@ public class BookController {
 
     @Operation(summary = "Get books for the stats pages", description = "The books you can see, each with only the fields the stats "
             + "charts read (format, dates, read status and progress, rating, and the metadata they chart), with the same values as the full list.")
-    @ApiResponse(responseCode = "200", description = "The books")
+    @ApiResponse(responseCode = "200", description = "The books",
+            content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE, array = @ArraySchema(schema = @Schema(implementation = Book.class))))
     @GetMapping("/stats-list")
-    public ResponseEntity<List<Book>> getBooksForStats() {
-        return ResponseEntity.ok(statsBookService.books());
+    public void getBooksForStats(HttpServletResponse response) throws IOException {
+        writeInBatches(response, statsBookService::forEachBatch);
     }
 
     @Operation(summary = "Find ISBNs a library has", description = "Of the given ISBNs (at most 1,000), those that a book you can see in the library "

@@ -31,11 +31,15 @@ public class BrowseScopeFactory {
 
     public BrowseScope current() {
         BookLoreUser user = authenticationService.getAuthenticatedUser();
-        boolean isAdmin = user.getPermissions().isAdmin();
+        return forUser(user.getId(), user.getPermissions().isAdmin(), assignedLibraryIds(user));
+    }
+
+    /** The scope of a user signed in some other way (the Komga API's OPDS accounts, say). */
+    public BrowseScope forUser(Long userId, boolean isAdmin, Set<Long> libraryIds) {
         return new BrowseScope(
-                user.getId(),
+                userId,
                 isAdmin,
-                assignedLibraryIds(user),
-                isAdmin ? null : ContentRestrictionSpecification.from(restrictionRepository.findByUserId(user.getId())));
+                libraryIds,
+                isAdmin ? null : ContentRestrictionSpecification.from(restrictionRepository.findByUserId(userId)));
     }
 }

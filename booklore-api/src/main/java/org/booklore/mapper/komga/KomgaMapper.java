@@ -16,6 +16,7 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.function.Supplier;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
@@ -249,13 +250,27 @@ public class KomgaMapper {
     }
 
     public String getBookSeriesName(BookEntity book) {
-        boolean groupUnknown = appSettingService.getAppSettings().isKomgaGroupUnknown();
         BookMetadataEntity metadata = book.getMetadata();
-        BookFileEntity bookFile = book.getPrimaryBookFile();
-        String bookSeriesName = metadata != null && metadata.getSeriesName() != null 
-            ? metadata.getSeriesName() 
-                : (groupUnknown ? UNKNOWN_SERIES : (metadata.getTitle() != null ? metadata.getTitle() : bookFile.getFileName() ));
-        return bookSeriesName;
+        return seriesName(metadata != null ? metadata.getSeriesName() : null, metadata != null ? metadata.getTitle() : null,
+                isGroupUnknown(), () -> book.getPrimaryBookFile().getFileName());
+    }
+
+    /**
+     * The series a book is listed under: its series, else "Unknown Series" when books without one are
+     * grouped, else a series of its own named by its title, or its main file's name if it has no title.
+     */
+    public String seriesName(String seriesName, String title, boolean groupUnknown, Supplier<String> primaryFileName) {
+        if (seriesName != null) {
+            return seriesName;
+        }
+        if (groupUnknown) {
+            return UNKNOWN_SERIES;
+        }
+        return title != null ? title : primaryFileName.get();
+    }
+
+    public boolean isGroupUnknown() {
+        return appSettingService.getAppSettings().isKomgaGroupUnknown();
     }
 
     public String getUnknownSeriesName() {

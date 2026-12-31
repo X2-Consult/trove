@@ -71,37 +71,6 @@ public class BookService {
     private final AuditService auditService;
 
 
-    public List<Book> getBookDTOs(boolean includeDescription) {
-        BookLoreUser user = authenticationService.getAuthenticatedUser();
-        boolean isAdmin = user.getPermissions().isAdmin();
-
-        List<Book> books = isAdmin
-                ? bookQueryService.getAllBooks(includeDescription)
-                : bookQueryService.getAllBooksByLibraryIds(
-                getUserLibraryIds(user),
-                includeDescription,
-                user.getId()
-        );
-
-        Set<Long> bookIds = books.stream().map(Book::getId).collect(Collectors.toSet());
-        Map<Long, UserBookProgressEntity> progressMap =
-                readingProgressService.fetchUserProgress(user.getId(), bookIds);
-        Map<Long, UserBookFileProgressEntity> fileProgressMap =
-                readingProgressService.fetchUserFileProgress(user.getId(), bookIds);
-
-        books.forEach(book -> {
-            readingProgressService.enrichBookWithProgress(
-                    book,
-                    progressMap.get(book.getId()),
-                    fileProgressMap.get(book.getId())
-            );
-            Set<Shelf> filtered = filterShelvesByUserId(book.getShelves(), user.getId());
-            book.setShelves(!includeDescription && filtered != null && filtered.isEmpty() ? null : filtered);
-        });
-
-        return books;
-    }
-
     private Set<Long> getUserLibraryIds(BookLoreUser user) {
         return user.getAssignedLibraries().stream()
                 .map(Library::getId)

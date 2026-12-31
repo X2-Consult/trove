@@ -6,6 +6,7 @@ import jakarta.persistence.criteria.CriteriaBuilder;
 import jakarta.persistence.criteria.CriteriaQuery;
 import jakarta.persistence.criteria.Join;
 import jakarta.persistence.criteria.JoinType;
+import jakarta.persistence.criteria.Predicate;
 import jakarta.persistence.criteria.Root;
 import lombok.RequiredArgsConstructor;
 import org.booklore.model.dto.Book;
@@ -31,6 +32,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.*;
+import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
@@ -38,7 +40,8 @@ import java.util.stream.Collectors;
  * The books the stats pages chart, with only the fields their charts read, so they don't need the
  * whole library list. Each value is the one the full list gives the same book: the same books
  * (those the user can see), the same main file, and the user's reading progress added by the same
- * code. Built from a few column queries rather than whole book records.
+ * code. Built from a few column queries rather than whole book records, a batch of books at a time,
+ * so the endpoint can write each batch out and the whole library is never in memory at once.
  */
 @Service
 @RequiredArgsConstructor
@@ -48,21 +51,65 @@ public class StatsBookService {
     private final ReadingProgressService readingProgressService;
     private final EntityManager entityManager;
 
+    /** Books per batch. The queries read only a few columns, so batches can be larger than the book list's. */
+    static final int BATCH_SIZE = 2000;
+
+    /** The whole list at once, for callers that need it as a list. */
     @Transactional(readOnly = true)
     public List<Book> books() {
+        List<Book> books = new ArrayList<>();
+        forEachBatch(BATCH_SIZE, books::addAll);
+        return books;
+    }
+
+    @Transactional(readOnly = true)
+    public void forEachBatch(Consumer<List<Book>> batches) {
+        forEachBatch(BATCH_SIZE, batches);
+    }
+
+    /**
+     * Hands over the books a batch at a time, in ID order. The persistence context is cleared after
+     * each batch, which is safe because the transaction only reads.
+     */
+    @Transactional(readOnly = true)
+    public void forEachBatch(int batchSize, Consumer<List<Book>> batches) {
         BrowseScope scope = scopeFactory.current();
-        Map<Long, Book> books = baseRows(scope);
-        if (books.isEmpty()) {
-            return List.of();
+        List<Long> ids = visibleIds(scope);
+        Map<Long, List<BookFileType>> formatPriorities = new HashMap<>();
+        for (int from = 0; from < ids.size(); from += batchSize) {
+            List<Long> slice = ids.subList(from, Math.min(ids.size(), from + batchSize));
+            Batch batch = new Batch(scope, slice.getFirst(), slice.getLast());
+            Map<Long, Book> books = baseRows(batch);
+            addPrimaryFiles(batch, books, formatPriorities);
+            addNames(batch, books, "authors", (meta, names) -> meta.setAuthors(List.copyOf(names)), true);
+            // Sets, as in the book list, which doesn't keep them in a fixed order either.
+            addNames(batch, books, "categories", (meta, names) -> meta.setCategories(names.stream().collect(Collectors.toSet())), false);
+            addNames(batch, books, "moods", (meta, names) -> meta.setMoods(names.stream().collect(Collectors.toSet())), false);
+            addNames(batch, books, "tags", (meta, names) -> meta.setTags(names.stream().collect(Collectors.toSet())), false);
+            addProgress(scope.userId(), books);
+            batches.accept(new ArrayList<>(books.values()));
+            entityManager.clear();
         }
-        addPrimaryFiles(scope, books);
-        addNames(scope, books, "authors", (meta, names) -> meta.setAuthors(List.copyOf(names)), true);
-        // Sets, as in the book list, which doesn't keep them in a fixed order either.
-        addNames(scope, books, "categories", (meta, names) -> meta.setCategories(names.stream().collect(Collectors.toSet())), false);
-        addNames(scope, books, "moods", (meta, names) -> meta.setMoods(names.stream().collect(Collectors.toSet())), false);
-        addNames(scope, books, "tags", (meta, names) -> meta.setTags(names.stream().collect(Collectors.toSet())), false);
-        addProgress(scope.userId(), books);
-        return new ArrayList<>(books.values());
+    }
+
+    /**
+     * A batch of the books: those the user can see with IDs from {@code first} to {@code last}, a run of
+     * the IDs in order. Picked out by that range rather than by listing the IDs: each batch's queries
+     * then take two parameters, not thousands.
+     */
+    private record Batch(BrowseScope scope, long first, long last) {
+        Predicate of(Root<BookEntity> book, CriteriaQuery<?> query, CriteriaBuilder cb) {
+            return cb.and(scope.visibleBook(book, query, cb), cb.between(book.get("id"), first, last));
+        }
+    }
+
+    /** The IDs of the books the user can see, in order. */
+    private List<Long> visibleIds(BrowseScope scope) {
+        CriteriaBuilder cb = entityManager.getCriteriaBuilder();
+        CriteriaQuery<Long> query = cb.createQuery(Long.class);
+        Root<BookEntity> book = query.from(BookEntity.class);
+        query.select(book.get("id")).where(scope.visibleBook(book, query, cb)).orderBy(cb.asc(book.get("id")));
+        return entityManager.createQuery(query).getResultList();
     }
 
     /**
@@ -75,7 +122,7 @@ public class StatsBookService {
             "ranobedbRating", "applebooksRating", "smashwordsRating");
 
     /** Each book's own fields and the metadata the charts read, in ID order. */
-    private Map<Long, Book> baseRows(BrowseScope scope) {
+    private Map<Long, Book> baseRows(Batch batch) {
         CriteriaBuilder cb = entityManager.getCriteriaBuilder();
         CriteriaQuery<Tuple> query = cb.createTupleQuery();
         Root<BookEntity> book = query.from(BookEntity.class);
@@ -84,7 +131,7 @@ public class StatsBookService {
         List<jakarta.persistence.criteria.Selection<?>> columns = new ArrayList<>(List.of(
                 book.get("id"), library.get("id"), book.get("addedOn"), book.get("metadataMatchScore"), metadata.get("bookId")));
         METADATA_COLUMNS.forEach(column -> columns.add(metadata.get(column)));
-        query.multiselect(columns).where(scope.visibleBook(book, query, cb)).orderBy(cb.asc(book.get("id")));
+        query.multiselect(columns).where(batch.of(book, query, cb)).orderBy(cb.asc(book.get("id")));
 
         Map<Long, Book> books = new LinkedHashMap<>();
         for (Tuple row : entityManager.createQuery(query).getResultList()) {
@@ -126,14 +173,14 @@ public class StatsBookService {
      * Each book's main file, by the book list's rule: of its book-format files in ID order, the first
      * of the library's preferred format, else the first. Only its format is charted.
      */
-    private void addPrimaryFiles(BrowseScope scope, Map<Long, Book> books) {
+    private void addPrimaryFiles(Batch batch, Map<Long, Book> books, Map<Long, List<BookFileType>> priorities) {
         CriteriaBuilder cb = entityManager.getCriteriaBuilder();
         CriteriaQuery<Tuple> query = cb.createTupleQuery();
         Root<BookEntity> book = query.from(BookEntity.class);
         Join<BookEntity, BookFileEntity> file = book.join("bookFiles");
         Join<BookEntity, LibraryEntity> library = book.join("library", JoinType.LEFT);
         query.multiselect(book.get("id"), file.get("id"), file.get("bookType"), library.get("id"))
-                .where(cb.and(scope.visibleBook(book, query, cb), cb.isTrue(file.get("isBookFormat"))))
+                .where(cb.and(batch.of(book, query, cb), cb.isTrue(file.get("isBookFormat"))))
                 .orderBy(cb.asc(book.get("id")), cb.asc(file.get("id")));
 
         Map<Long, List<Tuple>> filesByBook = new LinkedHashMap<>();
@@ -142,7 +189,7 @@ public class StatsBookService {
             filesByBook.computeIfAbsent(row.get(0, Long.class), k -> new ArrayList<>()).add(row);
             if (row.get(3) != null) libraryIds.add(row.get(3, Long.class));
         }
-        Map<Long, List<BookFileType>> priorities = formatPriorities(libraryIds);
+        addFormatPriorities(libraryIds, priorities);
         filesByBook.forEach((bookId, files) -> {
             Book dto = books.get(bookId);
             if (dto == null) return;
@@ -167,20 +214,21 @@ public class StatsBookService {
         });
     }
 
-    private Map<Long, List<BookFileType>> formatPriorities(Set<Long> libraryIds) {
-        if (libraryIds.isEmpty()) {
-            return Map.of();
+    /** Adds the format priority of each of these libraries not already in {@code priorities}. */
+    private void addFormatPriorities(Set<Long> libraryIds, Map<Long, List<BookFileType>> priorities) {
+        Set<Long> missing = new HashSet<>(libraryIds);
+        missing.removeAll(priorities.keySet());
+        if (missing.isEmpty()) {
+            return;
         }
-        Map<Long, List<BookFileType>> priorities = new HashMap<>();
         for (LibraryEntity library : entityManager.createQuery(
-                "SELECT l FROM LibraryEntity l WHERE l.id IN :ids", LibraryEntity.class).setParameter("ids", libraryIds).getResultList()) {
-            priorities.put(library.getId(), library.getFormatPriority() == null ? List.of() : library.getFormatPriority());
+                "SELECT l FROM LibraryEntity l WHERE l.id IN :ids", LibraryEntity.class).setParameter("ids", missing).getResultList()) {
+            priorities.put(library.getId(), library.getFormatPriority() == null ? List.of() : List.copyOf(library.getFormatPriority()));
         }
-        return priorities;
     }
 
     /** The names in one of the metadata's lists (authors in their order), for each book that has any. */
-    private void addNames(BrowseScope scope, Map<Long, Book> books, String collection,
+    private void addNames(Batch batch, Map<Long, Book> books, String collection,
                           java.util.function.BiConsumer<BookMetadata, List<String>> set, boolean ordered) {
         CriteriaBuilder cb = entityManager.getCriteriaBuilder();
         CriteriaQuery<Tuple> query = cb.createTupleQuery();
@@ -189,11 +237,11 @@ public class StatsBookService {
         if (ordered) {
             jakarta.persistence.criteria.ListJoin<BookMetadataEntity, AuthorEntity> authors = metadata.joinList(collection);
             query.multiselect(book.get("id"), authors.get("name"))
-                    .where(scope.visibleBook(book, query, cb))
+                    .where(batch.of(book, query, cb))
                     .orderBy(cb.asc(book.get("id")), cb.asc(authors.index()));
         } else {
             Join<BookMetadataEntity, ?> named = metadata.join(collection);
-            query.multiselect(book.get("id"), named.get("name")).where(scope.visibleBook(book, query, cb));
+            query.multiselect(book.get("id"), named.get("name")).where(batch.of(book, query, cb));
         }
         Map<Long, List<String>> names = new LinkedHashMap<>();
         for (Tuple row : entityManager.createQuery(query).getResultList()) {

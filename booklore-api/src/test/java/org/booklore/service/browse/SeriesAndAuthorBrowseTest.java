@@ -24,7 +24,11 @@ import org.booklore.model.enums.BookFileType;
 import org.booklore.model.enums.MergeMetadataType;
 import org.booklore.model.enums.ReadStatus;
 import org.booklore.repository.BookOpdsRepositoryDataJpaTest;
-import org.booklore.service.book.BookService;
+import org.booklore.model.entity.ShelfEntity;
+import org.booklore.model.entity.UserContentRestrictionEntity;
+import org.booklore.model.enums.ContentRestrictionMode;
+import org.booklore.model.enums.ContentRestrictionType;
+import org.booklore.service.book.BookListService;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -36,6 +40,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import javax.sql.DataSource;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -92,7 +97,7 @@ class SeriesAndAuthorBrowseTest {
     @Autowired
     private StatsBookService statsBooks;
     @Autowired
-    private BookService bookService;
+    private BookListService bookList;
 
     @PersistenceContext
     private EntityManager em;
@@ -329,7 +334,7 @@ class SeriesAndAuthorBrowseTest {
         signInAsReader();
 
         List<Book> stats = statsBooks.books();
-        List<Book> full = bookService.getBookDTOs(false);
+        List<Book> full = bookList.books(false);
         assertThat(stats).extracting(Book::getId).containsExactlyInAnyOrderElementsOf(full.stream().map(Book::getId).toList());
         assertThat(stats).hasSize(2);
         Map<Long, Book> fullById = new HashMap<>();
@@ -374,6 +379,62 @@ class SeriesAndAuthorBrowseTest {
         assertThat(first.getMetadata().getSeriesTotal()).isNull();
         assertThat(first.getMetadata().getLubimyczytacRating()).isNull();
         assertThat(first.getPrimaryFile().getFilePath()).isNull();
+    }
+
+    @Test
+    void theBookListAndStatsListAreTheSameWrittenInSmallBatches() {
+        CategoryEntity excluded = category("Horror");
+        ShelfEntity shelf = ShelfEntity.builder().user(user).name("Favourites").build();
+        em.persist(shelf);
+        for (int i = 1; i <= 7; i++) {
+            BookEntity book = book(library, "Book " + i, i % 2 == 0 ? "Even Saga" : null, (float) i, DAY_1, "Ann Zed");
+            file(book, "book" + i + ".epub", BookFileType.EPUB, true);
+            // Three books on the shelf, in different batches.
+            if (i == 1 || i == 5 || i == 7) {
+                book.getShelves().add(shelf);
+            }
+            if (i == 4) {
+                book.getMetadata().setCategories(new HashSet<>(Set.of(excluded)));
+            }
+            if (i == 5) {
+                em.persist(UserBookProgressEntity.builder().user(user).book(book).readStatus(ReadStatus.READING)
+                        .epubProgressPercent(40f).build());
+            }
+        }
+        book(hiddenLibrary, "Hidden", null, null, DAY_2, "Ann Zed");
+        // The reader isn't an admin, so their content restrictions apply to each batch.
+        em.persist(UserContentRestrictionEntity.builder().user(user).restrictionType(ContentRestrictionType.CATEGORY)
+                .mode(ContentRestrictionMode.EXCLUDE).value("Horror").build());
+        em.flush();
+        em.clear();
+        signInAsReader();
+
+        for (boolean withDescription : List.of(false, true)) {
+            List<Book> whole = bookList.books(withDescription);
+            List<List<Book>> batches = new ArrayList<>();
+            bookList.forEachBatch(withDescription, 3, batches::add);
+            assertThat(whole).hasSize(6);
+            assertThat(batches).hasSize(3);
+            assertThat(batches.stream().flatMap(List::stream).toList())
+                    .usingRecursiveFieldByFieldElementComparator()
+                    .containsExactlyElementsOf(whole);
+            assertThat(whole).extracting(Book::getId).isSorted();
+            // Each book's shelves carry the shelf's size, counted without loading the shelf.
+            assertThat(whole).filteredOn(b -> b.getShelves() != null && !b.getShelves().isEmpty())
+                    .hasSize(3)
+                    .allSatisfy(b -> assertThat(b.getShelves()).singleElement()
+                            .satisfies(s -> assertThat(s.getBookCount()).isEqualTo(3)));
+        }
+
+        List<Book> stats = statsBooks.books();
+        List<List<Book>> statsBatches = new ArrayList<>();
+        statsBooks.forEachBatch(4, statsBatches::add);
+        assertThat(statsBatches).hasSize(2);
+        assertThat(statsBatches.stream().flatMap(List::stream).toList())
+                .usingRecursiveFieldByFieldElementComparator()
+                .containsExactlyElementsOf(stats);
+        assertThat(stats).extracting(Book::getId).containsExactlyElementsOf(bookList.books(false).stream().map(Book::getId).toList());
+        assertThat(stats.stream().filter(b -> "READING".equals(b.getReadStatus()))).hasSize(1);
     }
 
     private static Float percent(Object progress) {

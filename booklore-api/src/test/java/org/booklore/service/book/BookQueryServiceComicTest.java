@@ -17,6 +17,7 @@ import java.util.List;
 import java.util.stream.LongStream;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.Mockito.*;
 
@@ -39,10 +40,10 @@ class BookQueryServiceComicTest {
     void libraryWithoutComicsAsksTheComicTableOnceAndLoadsNothing() {
         // Spied metadata, to check the mapper never reads comic metadata through the book.
         List<BookEntity> books = books(true, 1, 2, 3);
-        when(bookRepository.findAllWithMetadata()).thenReturn(books);
+        when(bookRepository.findAllForListByIds(any())).thenReturn(books);
         when(comicRepository.findAllBookIds()).thenReturn(List.of());
 
-        List<Book> result = service.getAllBooks(false);
+        List<Book> result = list(books, false);
 
         assertThat(result).hasSize(3).allSatisfy(b -> assertThat(b.getMetadata().getComicMetadata()).isNull());
         verify(comicRepository).findAllBookIds();
@@ -53,12 +54,12 @@ class BookQueryServiceComicTest {
     @Test
     void loadsComicMetadataForOnlyTheListedBooksThatHaveIt() {
         List<BookEntity> books = books(false, 1, 2, 3);
-        when(bookRepository.findAllWithMetadata()).thenReturn(books);
+        when(bookRepository.findAllForListByIds(any())).thenReturn(books);
         // Book 9 has comic metadata but isn't in this list (another library, say).
         when(comicRepository.findAllBookIds()).thenReturn(List.of(2L, 9L));
         when(comicRepository.findAllByBookIds(List.of(2L))).thenReturn(List.of(comic(2L, "Volume Two")));
 
-        List<Book> result = service.getAllBooks(true);
+        List<Book> result = list(books, true);
 
         assertThat(result.get(0).getMetadata().getComicMetadata()).isNull();
         assertThat(result.get(1).getMetadata().getComicMetadata().getVolumeName()).isEqualTo("Volume Two");
@@ -73,18 +74,24 @@ class BookQueryServiceComicTest {
         int count = BookQueryService.COMIC_LOOKUP_BATCH * 2 + 5;
         // Plain entities: spies would record every getter call on thousands of books.
         List<BookEntity> books = books(false, LongStream.rangeClosed(1, count).toArray());
-        when(bookRepository.findAllWithMetadata()).thenReturn(books);
+        when(bookRepository.findAllForListByIds(any())).thenReturn(books);
         when(comicRepository.findAllBookIds()).thenReturn(LongStream.rangeClosed(1, count).boxed().toList());
         when(comicRepository.findAllByBookIds(anyList())).thenAnswer(call -> {
             List<Long> ids = call.getArgument(0);
             return ids.stream().map(id -> comic(id, "V" + id)).toList();
         });
 
-        List<Book> result = service.getAllBooks(true);
+        List<Book> result = list(books, true);
 
         verify(comicRepository, times(3)).findAllByBookIds(anyList());
         assertThat(result).allSatisfy(b ->
                 assertThat(b.getMetadata().getComicMetadata().getVolumeName()).isEqualTo("V" + b.getId()));
+    }
+
+    /** The list's books, as the book list endpoint asks for them: one batch, for an admin. */
+    private List<Book> list(List<BookEntity> books, boolean includeDescription) {
+        List<Long> ids = books.stream().map(BookEntity::getId).toList();
+        return service.getListBooksByIds(ids, includeDescription, null, service.bookIdsWithComicMetadata());
     }
 
     private static List<BookEntity> books(boolean spyMetadata, long... ids) {

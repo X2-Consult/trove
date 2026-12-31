@@ -59,13 +59,6 @@ public interface BookRepository extends JpaRepository<BookEntity, Long>, JpaSpec
     @Query("SELECT b.id FROM BookEntity b WHERE b.libraryPath.id IN :libraryPathIds AND (b.deleted IS NULL OR b.deleted = false)")
     List<Long> findAllBookIdsByLibraryPathIdIn(@Param("libraryPathIds") Collection<Long> libraryPathIds);
 
-    // No metadata.comicMetadata in this graph or findAllWithMetadataByLibraryIds': Hibernate can't
-    // join that relationship, so it loaded it with one query per book. The book list adds comic
-    // metadata from one batched lookup instead (BookQueryService), and Komga doesn't use it.
-    @EntityGraph(attributePaths = {"metadata", "shelves", "libraryPath", "bookFiles"})
-    @Query("SELECT b FROM BookEntity b WHERE (b.deleted IS NULL OR b.deleted = false)")
-    List<BookEntity> findAllWithMetadata();
-
     @EntityGraph(attributePaths = {"metadata", "metadata.comicMetadata", "shelves", "libraryPath", "bookFiles"})
     @Query("SELECT b FROM BookEntity b WHERE b.id IN :bookIds AND (b.deleted IS NULL OR b.deleted = false)")
     List<BookEntity> findAllWithMetadataByIds(@Param("bookIds") Set<Long> bookIds);
@@ -93,11 +86,20 @@ public interface BookRepository extends JpaRepository<BookEntity, Long>, JpaSpec
             """)
     List<BookEntity> findAllForDuplicateDetection(@Param("libraryId") Long libraryId);
 
-    @EntityGraph(attributePaths = {"metadata", "shelves", "libraryPath", "bookFiles"})
-    @Query("SELECT b FROM BookEntity b WHERE b.library.id IN :libraryIds AND (b.deleted IS NULL OR b.deleted = false)")
-    List<BookEntity> findAllWithMetadataByLibraryIds(@Param("libraryIds") Collection<Long> libraryIds);
+    /** The ids of every book in the book list, in id order. */
+    @Query("SELECT b.id FROM BookEntity b WHERE (b.deleted IS NULL OR b.deleted = false) ORDER BY b.id")
+    List<Long> findListedBookIds();
 
-    /** A page of books for the browse API, shaped like the book list (no per-book comic metadata fetch). */
+    /** The ids of every book in the book list in these libraries, in id order. */
+    @Query("SELECT b.id FROM BookEntity b WHERE b.library.id IN :libraryIds AND (b.deleted IS NULL OR b.deleted = false) ORDER BY b.id")
+    List<Long> findListedBookIdsByLibraryIds(@Param("libraryIds") Collection<Long> libraryIds);
+
+    /**
+     * Books by ID as the book list, the browse API and the Komga API load them. No metadata.comicMetadata
+     * in the graph: Hibernate can't join that relationship, so it loaded it with one query per book. The
+     * book list adds comic metadata from one batched lookup instead (BookQueryService), and Komga doesn't
+     * use it.
+     */
     @EntityGraph(attributePaths = {"metadata", "shelves", "libraryPath", "bookFiles"})
     @Query("SELECT b FROM BookEntity b WHERE b.id IN :bookIds AND (b.deleted IS NULL OR b.deleted = false)")
     List<BookEntity> findAllForListByIds(@Param("bookIds") Collection<Long> bookIds);
@@ -320,63 +322,4 @@ public interface BookRepository extends JpaRepository<BookEntity, Long>, JpaSpec
             """)
     List<String> findDistinctSeriesNamesUngrouped();
 
-    /**
-     * Find books by series name for a library when groupUnknown=true.
-     * Uses the first bookFile.fileName as fallback when metadata.seriesName is null.
-     */
-    @EntityGraph(attributePaths = {"metadata", "metadata.comicMetadata", "shelves", "libraryPath", "bookFiles"})
-    @Query("""
-            SELECT DISTINCT b FROM BookEntity b
-            LEFT JOIN b.metadata m
-            LEFT JOIN b.bookFiles bf
-            WHERE b.library.id = :libraryId
-            AND (
-                (m.seriesName = :seriesName)
-                OR (
-                    m.seriesName IS NULL
-                    AND bf.isBookFormat = true
-                    AND bf.id = (
-                        SELECT MIN(bf2.id) FROM BookFileEntity bf2
-                        WHERE bf2.book = b AND bf2.isBookFormat = true
-                    )
-                    AND bf.fileName = :seriesName
-                )
-            )
-            AND (b.deleted IS NULL OR b.deleted = false)
-            ORDER BY COALESCE(m.seriesNumber, 0)
-            """)
-    List<BookEntity> findBooksBySeriesNameGroupedByLibraryId(
-            @Param("seriesName") String seriesName,
-            @Param("libraryId") Long libraryId,
-            @Param("unknownSeriesName") String unknownSeriesName);
-
-    /**
-     * Find books by series name for a library when groupUnknown=false.
-     * Matches by series name, or by title/filename for books without series.
-     */
-    @EntityGraph(attributePaths = {"metadata", "metadata.comicMetadata", "shelves", "libraryPath", "bookFiles"})
-    @Query("""
-            SELECT b FROM BookEntity b
-            LEFT JOIN b.metadata m
-            LEFT JOIN b.bookFiles bf
-            WHERE b.library.id = :libraryId
-            AND (
-                (m.seriesName = :seriesName)
-                OR (m.seriesName IS NULL AND m.title = :seriesName)
-                OR (
-                    m.seriesName IS NULL AND m.title IS NULL
-                    AND bf.isBookFormat = true
-                    AND bf.id = (
-                        SELECT MIN(bf2.id) FROM BookFileEntity bf2
-                        WHERE bf2.book = b AND bf2.isBookFormat = true
-                    )
-                    AND bf.fileName = :seriesName
-                )
-            )
-            AND (b.deleted IS NULL OR b.deleted = false)
-            ORDER BY COALESCE(m.seriesNumber, 0)
-            """)
-    List<BookEntity> findBooksBySeriesNameUngroupedByLibraryId(
-            @Param("seriesName") String seriesName,
-            @Param("libraryId") Long libraryId);
 }

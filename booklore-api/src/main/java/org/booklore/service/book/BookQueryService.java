@@ -17,7 +17,9 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 
+import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -39,15 +41,31 @@ public class BookQueryService {
     // Book ids per comic metadata lookup, so the query stays a modest IN list for any library size.
     static final int COMIC_LOOKUP_BATCH = 1000;
 
-    public List<Book> getAllBooks(boolean includeDescription) {
-        List<BookEntity> books = bookRepository.findAllWithMetadata();
-        return mapBooksToDto(books, includeDescription, null, !includeDescription);
+    /**
+     * A batch of the book list ({@link BookListService}): the books with these ids, in id order, in
+     * the list view unless descriptions are wanted. With a user id, that user's content restrictions
+     * apply. {@code withComicData} is {@link #bookIdsWithComicMetadata()}, passed in so it's read once
+     * for the whole list.
+     */
+    public List<Book> getListBooksByIds(List<Long> ids, boolean includeDescription, Long restrictedUserId, Set<Long> withComicData) {
+        if (ids.isEmpty()) {
+            return List.of();
+        }
+        List<BookEntity> books = new ArrayList<>(bookRepository.findAllForListByIds(ids));
+        books.sort(Comparator.comparing(BookEntity::getId));
+        if (restrictedUserId != null) {
+            books = contentRestrictionService.applyRestrictions(books, restrictedUserId);
+        }
+        Map<Long, ComicMetadata> comics = findComicMetadata(books, withComicData);
+        boolean stripForListView = !includeDescription;
+        return books.stream()
+                .map(book -> mapBookToDto(book, comics.get(book.getId()), includeDescription, restrictedUserId, stripForListView))
+                .collect(Collectors.toList());
     }
 
-    public List<Book> getAllBooksByLibraryIds(Set<Long> libraryIds, boolean includeDescription, Long userId) {
-        List<BookEntity> books = bookRepository.findAllWithMetadataByLibraryIds(libraryIds);
-        books = contentRestrictionService.applyRestrictions(books, userId);
-        return mapBooksToDto(books, includeDescription, userId, !includeDescription);
+    /** The ids of the books that have comic metadata. */
+    public Set<Long> bookIdsWithComicMetadata() {
+        return new HashSet<>(comicMetadataRepository.findAllBookIds());
     }
 
     public List<BookEntity> findAllWithMetadataByIds(Set<Long> bookIds) {
@@ -106,7 +124,13 @@ public class BookQueryService {
         if (books.isEmpty()) {
             return Map.of();
         }
-        Set<Long> withComicData = new HashSet<>(comicMetadataRepository.findAllBookIds());
+        return findComicMetadata(books, bookIdsWithComicMetadata());
+    }
+
+    private Map<Long, ComicMetadata> findComicMetadata(List<BookEntity> books, Set<Long> withComicData) {
+        if (books.isEmpty()) {
+            return Map.of();
+        }
         List<Long> ids = books.stream().map(BookEntity::getId).filter(withComicData::contains).toList();
         Map<Long, ComicMetadata> comics = new HashMap<>();
         for (int from = 0; from < ids.size(); from += COMIC_LOOKUP_BATCH) {

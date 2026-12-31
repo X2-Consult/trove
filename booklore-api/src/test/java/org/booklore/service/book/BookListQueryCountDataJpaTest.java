@@ -90,13 +90,14 @@ class BookListQueryCountDataJpaTest {
         Statistics stats = statistics();
         stats.clear();
         stats.setStatisticsEnabled(true);
-        assertThat(bookRepository.findAllWithMetadata()).hasSizeGreaterThanOrEqualTo(BOOKS);
-        assertThat(stats.getPrepareStatementCount()).as("admin list").isEqualTo(1);
+        List<Long> ids = bookRepository.findListedBookIdsByLibraryIds(Set.of(library.getId()));
+        assertThat(ids).hasSize(BOOKS);
+        assertThat(stats.getPrepareStatementCount()).as("the list's ids").isEqualTo(1);
 
         entityManager.clear();
         stats.clear();
-        assertThat(bookRepository.findAllWithMetadataByLibraryIds(Set.of(library.getId()))).hasSize(BOOKS);
-        assertThat(stats.getPrepareStatementCount()).as("per-library list").isEqualTo(1);
+        assertThat(bookRepository.findAllForListByIds(ids)).hasSize(BOOKS);
+        assertThat(stats.getPrepareStatementCount()).as("a batch of the list").isEqualTo(1);
     }
 
     @Test
@@ -108,9 +109,8 @@ class BookListQueryCountDataJpaTest {
         stats.clear();
         stats.setStatisticsEnabled(true);
 
-        List<Book> books = bookQueryService.getAllBooks(false).stream()
-                .filter(b -> library.getId().equals(b.getLibraryId()))
-                .toList();
+        List<Long> ids = bookRepository.findListedBookIdsByLibraryIds(Set.of(library.getId()));
+        List<Book> books = bookQueryService.getListBooksByIds(ids, false, null, bookQueryService.bookIdsWithComicMetadata());
 
         long statements = stats.getPrepareStatementCount();
         stats.setStatisticsEnabled(false);
