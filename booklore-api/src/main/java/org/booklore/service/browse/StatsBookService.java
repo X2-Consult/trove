@@ -171,7 +171,7 @@ public class StatsBookService {
 
     /**
      * Each book's main file, by the book list's rule: of its book-format files in ID order, the first
-     * of the library's preferred format, else the first. Only its format is charted.
+     * of the library's preferred format, else the first. Only its format and size are used.
      */
     private void addPrimaryFiles(Batch batch, Map<Long, Book> books, Map<Long, List<BookFileType>> priorities) {
         CriteriaBuilder cb = entityManager.getCriteriaBuilder();
@@ -179,7 +179,7 @@ public class StatsBookService {
         Root<BookEntity> book = query.from(BookEntity.class);
         Join<BookEntity, BookFileEntity> file = book.join("bookFiles");
         Join<BookEntity, LibraryEntity> library = book.join("library", JoinType.LEFT);
-        query.multiselect(book.get("id"), file.get("id"), file.get("bookType"), library.get("id"))
+        query.multiselect(book.get("id"), file.get("id"), file.get("bookType"), library.get("id"), file.get("fileSizeKb"))
                 .where(cb.and(batch.of(book, query, cb), cb.isTrue(file.get("isBookFormat"))))
                 .orderBy(cb.asc(book.get("id")), cb.asc(file.get("id")));
 
@@ -210,6 +210,7 @@ public class StatsBookService {
                     .bookId(bookId)
                     .isBook(true)
                     .bookType(primary.get(2, BookFileType.class))
+                    .fileSizeKb(primary.get(4, Long.class))
                     .build());
         });
     }

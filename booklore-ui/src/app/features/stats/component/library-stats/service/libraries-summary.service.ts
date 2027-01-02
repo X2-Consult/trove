@@ -33,7 +33,8 @@ export class LibrariesSummaryService {
           : state.books;
 
         const totalBooks = filteredBooks.length;
-        const totalSizeKb = filteredBooks.reduce((sum, book) => sum + (book.fileSizeKb || 0), 0);
+        // Each book's main file. The book itself has no size: the server sends it on primaryFile.
+        const totalSizeKb = filteredBooks.reduce((sum, book) => sum + (book.primaryFile?.fileSizeKb || 0), 0);
 
         const authorSet = new Set<string>();
         const seriesSet = new Set<string>();

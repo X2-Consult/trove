@@ -322,11 +322,11 @@ class SeriesAndAuthorBrowseTest {
         meta.setGoodreadsReviewCount(120);
         meta.setCategories(new HashSet<>(Set.of(category("Mystery"), category("Drama"))));
         // The library prefers PDF, so the PDF is the main file though the EPUB came first.
-        file(one, "one.epub", BookFileType.EPUB, true);
-        file(one, "one.pdf", BookFileType.PDF, true);
-        file(two, "two.epub", BookFileType.EPUB, true);
+        file(one, "one.epub", BookFileType.EPUB, true, 100L);
+        file(one, "one.pdf", BookFileType.PDF, true, 300L);
+        file(two, "two.epub", BookFileType.EPUB, true, 200L);
         // Not a book format, so not the main file, though it's the preferred type.
-        file(two, "notes.pdf", BookFileType.PDF, false);
+        file(two, "notes.pdf", BookFileType.PDF, false, 500L);
         em.persist(UserBookProgressEntity.builder().user(user).book(one).readStatus(ReadStatus.READ).personalRating(4)
                 .dateFinished(DAY_3).epubProgressPercent(55.5f).pdfProgressPercent(10f).build());
         em.flush();
@@ -348,6 +348,7 @@ class SeriesAndAuthorBrowseTest {
             assertThat(book.getPersonalRating()).isEqualTo(expected.getPersonalRating());
             assertThat(book.getDateFinished()).isEqualTo(expected.getDateFinished());
             assertThat(book.getPrimaryFile().getBookType()).isEqualTo(expected.getPrimaryFile().getBookType());
+            assertThat(book.getPrimaryFile().getFileSizeKb()).isEqualTo(expected.getPrimaryFile().getFileSizeKb());
             assertThat(percent(book.getEpubProgress())).isEqualTo(percent(expected.getEpubProgress()));
             assertThat(percent(book.getPdfProgress())).isEqualTo(percent(expected.getPdfProgress()));
             BookMetadata m = book.getMetadata();
@@ -370,6 +371,9 @@ class SeriesAndAuthorBrowseTest {
         Book second = stats.stream().filter(b -> b.getId().equals(two.getId())).findFirst().orElseThrow();
         assertThat(second.getPrimaryFile().getBookType()).isEqualTo(BookFileType.EPUB);
         assertThat(first.getPrimaryFile().getBookType()).isEqualTo(BookFileType.PDF);
+        // The main file's size, for Library Size.
+        assertThat(first.getPrimaryFile().getFileSizeKb()).isEqualTo(300L);
+        assertThat(second.getPrimaryFile().getFileSizeKb()).isEqualTo(200L);
         assertThat(first.getMetadata().getAuthors()).containsExactly("Ann Zed", "Bo Ray");
         assertThat(first.getReadStatus()).isEqualTo("READ");
         assertThat(first.getEpubProgress().getPercentage()).isEqualTo(55.5f);
@@ -447,8 +451,12 @@ class SeriesAndAuthorBrowseTest {
     }
 
     private void file(BookEntity book, String name, BookFileType type, boolean bookFormat) {
+        file(book, name, type, bookFormat, 10L);
+    }
+
+    private void file(BookEntity book, String name, BookFileType type, boolean bookFormat, long sizeKb) {
         BookFileEntity file = BookFileEntity.builder().book(book).fileSubPath("").fileName(name)
-                .bookType(type).fileSizeKb(10L).isBookFormat(bookFormat).build();
+                .bookType(type).fileSizeKb(sizeKb).isBookFormat(bookFormat).build();
         em.persist(file);
         book.getBookFiles().add(file);
     }
