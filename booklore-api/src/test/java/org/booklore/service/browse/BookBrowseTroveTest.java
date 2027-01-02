@@ -179,6 +179,22 @@ class BookBrowseTroveTest {
     }
 
     @Test
+    void metadataScoreSortsTheWeakestMetadataFirstAndUnscoredBooksLast() {
+        BookEntity good = book("A");
+        good.setMetadataMatchScore(85.5f);
+        BookEntity unscored = book("B");
+        BookEntity poor = book("C");
+        poor.setMetadataMatchScore(23f);
+        BookEntity none = book("D");
+        // A score of 0 is a score: the worst there is.
+        none.setMetadataMatchScore(0f);
+        em.flush();
+
+        assertThat(sortedIds("metadataMatchScore")).containsExactly(none.getId(), poor.getId(), good.getId(), unscored.getId());
+        assertThat(sortedIds("-metadataMatchScore")).containsExactly(good.getId(), poor.getId(), none.getId(), unscored.getId());
+    }
+
+    @Test
     void fileSortsUseTheBooksOwnFile() {
         BookEntity epub = book("A");
         file(epub, "z", "zulu.epub", BookFileType.EPUB, 300L, true);

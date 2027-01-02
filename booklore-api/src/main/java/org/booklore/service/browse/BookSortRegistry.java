@@ -67,6 +67,8 @@ public class BookSortRegistry {
 
         builders.put("id", rootField("id"));
         builders.put("addedOn", rootField("addedOn"));
+        // Ascending puts the books with the weakest metadata first; unscored books go last.
+        builders.put("metadataMatchScore", rootField("metadataMatchScore"));
 
         for (String field : List.of("title", "subtitle", "seriesName", "publisher", "narrator", "language")) {
             builders.put(field, ctx -> List.of(order(ctx, natural(ctx, metadataJoin(ctx).get(field)))));

@@ -61,6 +61,7 @@ export class ViewPreferencesComponent implements OnInit, OnDestroy {
     {field: 'addedOn', translationKey: 'sortAddedOn'},
     {field: 'fileSizeKb', translationKey: 'sortFileSize'},
     {field: 'locked', translationKey: 'sortLocked'},
+    {field: 'metadataMatchScore', translationKey: 'sortMetadataScore'},
     {field: 'publisher', translationKey: 'sortPublisher'},
     {field: 'publishedDate', translationKey: 'sortPublishedDate'},
     {field: 'readStatus', translationKey: 'sortReadStatus'},

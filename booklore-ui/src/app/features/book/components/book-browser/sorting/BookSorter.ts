@@ -15,6 +15,7 @@ export const SORT_OPTION_LABEL_KEYS: Readonly<Record<string, string>> = {
   addedOn: 'book.sorting.options.addedOn',
   fileSizeKb: 'book.sorting.options.fileSizeKb',
   locked: 'book.sorting.options.locked',
+  metadataMatchScore: 'book.sorting.options.metadataMatchScore',
   publisher: 'book.sorting.options.publisher',
   publishedDate: 'book.sorting.options.publishedDate',
   readStatus: 'book.sorting.options.readStatus',
@@ -48,6 +49,8 @@ const SORT_FIELDS: { field: string; defaultLabel: string }[] = [
   {field: 'addedOn', defaultLabel: 'Added On'},
   {field: 'fileSizeKb', defaultLabel: 'File Size'},
   {field: 'locked', defaultLabel: 'Locked'},
+  // Ascending, the default, puts the books with the weakest metadata first.
+  {field: 'metadataMatchScore', defaultLabel: 'Metadata Score'},
   {field: 'publisher', defaultLabel: 'Publisher'},
   {field: 'publishedDate', defaultLabel: 'Published Date'},
   {field: 'readStatus', defaultLabel: 'Read Status'},

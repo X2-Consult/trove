@@ -79,6 +79,8 @@ export class SortService {
     pageCount: (book) => book.metadata?.pageCount || null,
     rating: (book) => book.metadata?.rating || null,
     personalRating: (book) => book.personalRating || null,
+    // ?? not ||: a score of 0 is a score, and sorts first.
+    metadataMatchScore: (book) => book.metadataMatchScore ?? null,
     reviewCount: (book) => book.metadata?.reviewCount || null,
     amazonRating: (book) => book.metadata?.amazonRating || null,
     amazonReviewCount: (book) => book.metadata?.amazonReviewCount || null,

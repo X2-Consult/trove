@@ -734,6 +734,7 @@
       "addedOn": "Added On",
       "fileSizeKb": "File Size",
       "locked": "Locked",
+      "metadataMatchScore": "Metadata Score",
       "publisher": "Publisher",
       "publishedDate": "Published Date",
       "readStatus": "Read Status",
