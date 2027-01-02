@@ -60,8 +60,8 @@
         "defaultLibraryAccess": "Zadani pristup knjižnici",
         "selectLibraries": "Odaberite zbirke kojima novi korisnici mogu pristupiti",
         "linkLocalLabel": "Poveži postojeće lokalne račune",
-        "linkLocalDesc": "Kada je omogućeno, postojeći lokalno kreirani korisnici bit će automatski povezani sa svojim OIDC identitetom pri prvoj OIDC prijavi ako se korisnička imena podudaraju. Kada je onemogućeno, samo korisnici izvorno kreirani putem OIDC-a mogu se podudarati s korisničkim imenom.",
-        "linkLocalWarning": "Razmislite o onemogućavanju ove opcije nakon što se svi postojeći korisnici barem jednom prijave putem OIDC-a. Ostavljanje ove opcije uključenom omogućuje bilo kome s odgovarajućim korisničkim imenom kod vašeg OIDC davatelja usluga da preuzme lokalni račun."
+        "linkLocalDesc": "Kada je omogućeno, postojeći lokalni račun povezuje se s OIDC identitetom pri prvoj OIDC prijavi ako se korisnička imena podudaraju i ako se e-adresa računa podudara s e-adresom koju je vaš OIDC pružatelj potvrdio. Računi koji su već povezani s OIDC identitetom mogu se koristiti samo s tim identitetom.",
+        "linkLocalWarning": "Prije uključivanja ove opcije svakom lokalnom računu dodijelite istu e-adresu kao i njegovom OIDC računu. Bez potvrđene e-adrese koja se podudara račun se ne povezuje, a prijava se odbija."
     },
     "perms": {
         "uploadBooks": "Učitavanje knjiga",

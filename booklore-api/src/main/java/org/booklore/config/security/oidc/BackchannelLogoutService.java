@@ -40,6 +40,7 @@ public class BackchannelLogoutService {
     private final RefreshTokenRepository refreshTokenRepository;
     private final NotificationService notificationService;
     private final AuditService auditService;
+    private final org.booklore.config.security.service.AuthenticationService authenticationService;
 
     public void handleLogoutToken(String logoutToken) {
         if (!appSettingService.getAppSettings().isOidcEnabled()) {
@@ -89,6 +90,7 @@ public class BackchannelLogoutService {
             oidcSessionRepository.save(session);
 
             var user = session.getUser();
+            authenticationService.forgetRecentRotations(user.getId());
             refreshTokenRepository.findAllByUserAndRevokedFalse(user).forEach(token -> {
                 token.setRevoked(true);
                 token.setRevocationDate(Instant.now());

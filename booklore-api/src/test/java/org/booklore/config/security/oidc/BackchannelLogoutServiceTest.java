@@ -53,6 +53,9 @@ class BackchannelLogoutServiceTest {
     @Mock
     private AuditService auditService;
 
+    @Mock
+    private org.booklore.config.security.service.AuthenticationService authenticationService;
+
     @InjectMocks
     private BackchannelLogoutService backchannelLogoutService;
 

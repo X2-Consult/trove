@@ -14,40 +14,70 @@ bigger picture, updated as we go.
   with an account at the provider could sign in as another OIDC user or as
   a local account, the admin included. This happened even with account
   linking turned off, as long as auto-provisioning was on. Now an account
-  already tied to an OIDC identity only ever opens for that identity. A
-  local account is linked only when linking is enabled *and* the provider
-  has verified an email that matches the account's. Otherwise the sign-in
-  is refused.
-- **Password guessing is rate limited everywhere.** OPDS, the Komga API
-  and KOReader now share the web login's limits. They used to allow
-  unlimited attempts. Limits are counted per address and username (5),
-  per address (10) and per username from anywhere (50). A stranger can't
-  lock someone out of their own account any more, and signing in to your
-  own account no longer resets the count for guesses at someone else's.
+  tied to an OIDC identity at the configured provider only ever opens for
+  that identity. A matching subject from a *different* issuer doesn't
+  count, since subjects are only unique per provider. Any other account
+  is linked only on an email the provider has verified that matches the
+  account's. The flag must vouch for that exact address, so an
+  admin-mapped email claim such as `mail` isn't taken as verified. A
+  local account also needs linking enabled. Accounts OIDC created before
+  subjects were stored, or that are bound to a provider that's no longer
+  configured, re-link on a verified matching email. Otherwise the sign-in
+  is refused, with a message saying what an admin can do.
+- **Password guessing is rate limited everywhere.** OPDS, the Komga API,
+  KOReader and password changes now use the web login's limits. They used
+  to allow unlimited attempts. Limits are counted per address and username
+  (5), per address (10) and per username from anywhere (50). An IPv6
+  address counts as its /64. Each attempt is counted *before* the
+  password is checked, so parallel guesses can't slip through. Addresses
+  a user has signed in from (remembered for 30 days) aren't affected by
+  the per-username limit, so strangers can't lock the owner out of their
+  usual address. A device repeating the same wrong password counts once,
+  so it doesn't block everyone else behind the same NAT. Refused attempts
+  are audited once per address every 15 minutes, and usernames are stored
+  only as hashes.
 - **Changing a password signs out every other session.** Refresh tokens
-  are revoked, and access, image and WebSocket tokens issued earlier are
-  refused. This applies whether you change it yourself or an admin
-  changes it for you. The session that made the change gets new tokens
-  and stays signed in. Wrong current passwords count towards the login
-  limit.
-- **Refresh tokens are stored as hashes** and can only be redeemed once,
-  even by two requests racing with the same token.
+  are revoked, access and image tokens issued earlier are refused, and
+  open WebSocket connections that used them are closed. This applies
+  whether you change it yourself or an admin changes it for you. The
+  session that made the change gets new tokens and stays signed in,
+  including an admin resetting their own password from User Management.
+- **Refresh tokens are stored as hashes** and can only be redeemed once.
+  Two requests sending the same token at once (two tabs waking up
+  together) both get the same new pair for 15 seconds, instead of one of
+  them signing the user out. A shorter OIDC session duration now holds
+  across refreshes; it used to become 30 days after the first one. A
+  revoked or expired refresh token can no longer be used to sign the user
+  out everywhere.
 - **API tokens can't read other credentials.** They're refused on
-  settings, the Kobo, KOReader and OPDS accounts, email providers,
-  Hardcover settings, API tokens, audit logs and admin endpoints.
-- **OIDC-only mode no longer reveals which usernames are admins.** Every
-  refused password sign-in gets the same answer.
+  settings, the Kobo, KOReader and OPDS accounts, email settings,
+  Hardcover settings, API tokens, audit and server logs, the file-system
+  browser, and admin endpoints.
+- **Password checks take the same time for every account.** OIDC-only
+  mode gives every refused password sign-in the same answer, so it
+  doesn't reveal which usernames are admins. Accounts created by OIDC or
+  remote auth, which have no real password, now cost a full BCrypt check
+  like any other, so timing doesn't reveal them.
 - **Remote (forward-auth) login only trusts the proxy.** The `Remote-*`
-  headers are accepted only from `REMOTE_AUTH_TRUSTED_PROXIES`, checked
-  against the address that actually connected (a forged `X-Forwarded-For`
-  doesn't help). By default that's this machine and private networks; set
-  it to your proxy's address. Before this, anything that reached Trove
-  directly could sign in as any user by sending a header.
+  headers are accepted only from `REMOTE_AUTH_TRUSTED_PROXIES` (IP
+  addresses or CIDR ranges, not hostnames), checked against the address
+  that actually connected; a forged `X-Forwarded-For` doesn't help. The
+  default is this machine only. **A proxy in another container or on
+  another machine needs its address added**, or remote logins are
+  refused. Before this, anything that reached Trove directly could sign in
+  as any user by sending a header.
 - **Remote login works with ordinary header names again.** Headers were
   looked up in a map that's case-sensitive, so a proxy sending
   `Remote-User` (rather than `remote-user`) was ignored.
-- Error responses no longer include internal details, and the dev request
-  log masks Kobo sync tokens.
+- **The web app keeps its access token on Trove.** After a 401 from any
+  other site it used to retry the request with the token attached. Now
+  it only does that for Trove's own API. A request that fails because a
+  newer token was stored meanwhile (a password change, another tab's
+  refresh) is retried with that token instead of signing out. A refused
+  logout no longer loops.
+- Error responses no longer include internal details, the dev request log
+  masks Kobo sync tokens, and the audit log's GeoIP cache has a size
+  limit.
 
 ## 2026-09-13 — Renamed to Trove
 

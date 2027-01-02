@@ -85,9 +85,8 @@ public class UserController {
     @ApiResponse(responseCode = "200", description = "Password changed successfully")
     @PutMapping("/change-user-password")
     @PreAuthorize("@securityUtil.isAdmin()")
-    public ResponseEntity<?> changeUserPassword(@Parameter(description = "Change user password request") @RequestBody @Valid ChangeUserPasswordRequest request) {
-        userService.changeUserPassword(request);
-        return ResponseEntity.ok().build();
+    public ResponseEntity<Map<String, String>> changeUserPassword(@Parameter(description = "Change user password request") @RequestBody @Valid ChangeUserPasswordRequest request) {
+        return ResponseEntity.ok(userService.changeUserPassword(request));
     }
 
     @Operation(summary = "Update user settings", description = "Update settings for the current user.")

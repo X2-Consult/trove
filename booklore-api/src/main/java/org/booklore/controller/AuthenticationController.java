@@ -87,8 +87,13 @@ public class AuthenticationController {
         // proxy that authenticates users, never from a client that reached Trove some other way.
         if (!remoteAuthProxyGuard.isFromTrustedProxy(request)) {
             String peer = PeerAddressValve.peerAddress(request);
-            log.warn("Remote-Auth: refused a remote login from {}, which isn't in REMOTE_AUTH_TRUSTED_PROXIES", peer);
-            auditService.log(AuditAction.LOGIN_FAILED, "Remote login refused from untrusted address " + peer);
+            if (remoteAuthProxyGuard.firstRefusalInWindow(peer)) {
+                log.warn("Remote-Auth: refused a remote login from {}, which isn't in REMOTE_AUTH_TRUSTED_PROXIES. "
+                        + "If that's your reverse proxy, add its address there.", peer);
+                auditService.log(AuditAction.LOGIN_FAILED, "Remote login refused from untrusted address " + peer);
+            } else {
+                log.debug("Remote-Auth: refused a remote login from {}", peer);
+            }
             throw ApiError.REMOTE_AUTH_UNTRUSTED_SOURCE.createException();
         }
 

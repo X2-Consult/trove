@@ -254,47 +254,70 @@ public class OidcAuthService {
 
     private BookLoreUserEntity linkOrRefuse(BookLoreUserEntity user, OidcClaimExtractor.OidcUserClaims userClaims,
                                             String issuerUri, boolean allowLocalLinking) {
-        if (!canLink(user, userClaims, allowLocalLinking)) {
+        if (!canLink(user, userClaims, issuerUri, allowLocalLinking)) {
+            // Audited by the controller, outside this transaction: an entry written here would be
+            // rolled back with it.
             log.warn("OIDC login refused: identity (subject {}) claims username '{}', which belongs to an account it can't be linked to",
                     userClaims.subject(), userClaims.username());
-            auditService.log(AuditAction.OIDC_LOGIN_FAILED, "User", user.getId(),
-                    "OIDC sign-in refused: another identity claimed the username " + user.getUsername());
             throw ApiError.OIDC_ACCOUNT_NOT_LINKABLE.createException(userClaims.username());
         }
         return linkExistingUser(user, userClaims, issuerUri);
     }
 
     /**
-     * Whether an OIDC identity whose issuer and subject aren't bound to any account may take over
+     * Whether an OIDC identity whose issuer and subject aren't bound to any account may sign in to
      * the existing account with the same username.
      * <ul>
-     *   <li>An account bound to a different subject belongs to someone else: never. (The same subject
-     *       under another issuer URL is allowed, for an admin who changed the configured issuer.)</li>
-     *   <li>An unbound account (local, remote, or OIDC from before subjects were stored): only with
-     *       account linking enabled, and only when the provider has verified the identity's email
-     *       and it matches the account's. Otherwise anyone able to pick their own username at the
+     *   <li>An account bound to this provider (same issuer, ignoring trailing slashes) is only ever
+     *       for the subject it's bound to. Subjects are only unique per issuer, so a matching
+     *       subject from another issuer proves nothing.</li>
+     *   <li>Any other account (never bound, bound before subjects were stored, or bound to a provider
+     *       that's no longer configured) is linked only when the provider has verified the
+     *       identity's email and it matches the account's. A local or remote account also needs
+     *       account linking enabled; one that OIDC created doesn't, since signing in with OIDC is
+     *       what it's for. Without the email check, anyone able to pick their own username at the
      *       provider could sign in as the account with that name, including the admin.</li>
      * </ul>
      */
-    static boolean canLink(BookLoreUserEntity user, OidcClaimExtractor.OidcUserClaims userClaims, boolean allowLocalLinking) {
+    static boolean canLink(BookLoreUserEntity user, OidcClaimExtractor.OidcUserClaims userClaims, String issuerUri,
+                           boolean allowLocalLinking) {
         String boundSubject = user.getOidcSubject();
         if (boundSubject != null && !boundSubject.isBlank()) {
-            return boundSubject.equals(userClaims.subject());
+            String boundIssuer = user.getOidcIssuer();
+            boolean sameIssuer = boundIssuer == null || boundIssuer.isBlank()
+                    || normalizeIssuer(boundIssuer).equals(normalizeIssuer(issuerUri));
+            if (sameIssuer) {
+                return boundSubject.equals(userClaims.subject());
+            }
         }
-        return allowLocalLinking
-                && userClaims.emailVerified()
+        boolean verifiedEmailMatches = userClaims.emailVerified()
                 && userClaims.email() != null
                 && user.getEmail() != null
                 && userClaims.email().trim().equalsIgnoreCase(user.getEmail().trim());
+        if (!verifiedEmailMatches) {
+            return false;
+        }
+        return user.getProvisioningMethod() == ProvisioningMethod.OIDC || allowLocalLinking;
     }
 
+    private static String normalizeIssuer(String issuer) {
+        return issuer == null ? "" : issuer.trim().replaceAll("/+$", "");
+    }
+
+    /** Binds the account to this identity, so later logins find it by issuer and subject. */
     private BookLoreUserEntity linkExistingUser(BookLoreUserEntity user, OidcClaimExtractor.OidcUserClaims userClaims, String issuerUri) {
-        if (user.getProvisioningMethod() != ProvisioningMethod.OIDC) {
-            log.info("OIDC login: linking local user '{}' (was {}) to OIDC identity",
-                    user.getUsername(), user.getProvisioningMethod());
+        boolean rebound = user.getProvisioningMethod() != ProvisioningMethod.OIDC
+                || !java.util.Objects.equals(user.getOidcSubject(), userClaims.subject())
+                || !java.util.Objects.equals(user.getOidcIssuer(), issuerUri);
+        if (rebound) {
+            log.info("OIDC login: linking user '{}' (was {}, subject {}) to OIDC identity (subject {})",
+                    user.getUsername(), user.getProvisioningMethod(), user.getOidcSubject(), userClaims.subject());
             user.setProvisioningMethod(ProvisioningMethod.OIDC);
+            user.setOidcSubject(userClaims.subject());
+            user.setOidcIssuer(issuerUri);
+            userRepository.save(user);
             auditService.log(AuditAction.OIDC_ACCOUNT_LINKED, "User", user.getId(),
-                    "Local account linked to OIDC for user: " + user.getUsername());
+                    "Account linked to OIDC identity for user: " + user.getUsername());
         }
         return syncExistingUser(user, userClaims, issuerUri);
     }

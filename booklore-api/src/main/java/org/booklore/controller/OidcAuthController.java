@@ -53,7 +53,7 @@ public class OidcAuthController {
                     httpRequest
             );
         } catch (Exception e) {
-            auditService.log(AuditAction.OIDC_LOGIN_FAILED, "OIDC callback login failed");
+            auditService.log(AuditAction.OIDC_LOGIN_FAILED, "OIDC callback login failed" + reason(e));
             throw e;
         }
     }
@@ -95,7 +95,7 @@ public class OidcAuthController {
             return new ResponseEntity<>(headers, HttpStatus.FOUND);
 
         } catch (Exception e) {
-            auditService.log(AuditAction.OIDC_LOGIN_FAILED, "OIDC redirect login failed");
+            auditService.log(AuditAction.OIDC_LOGIN_FAILED, "OIDC redirect login failed" + reason(e));
             String errorRedirect = appRedirectUri + "#error=" + URLEncoder.encode("Authentication failed", StandardCharsets.UTF_8);
 
             HttpHeaders headers = new HttpHeaders();
@@ -117,7 +117,7 @@ public class OidcAuthController {
         try {
             return oidcAuthService.exchangeCodeForTokens(code, codeVerifier, redirectUri, nonce, httpRequest);
         } catch (Exception e) {
-            auditService.log(AuditAction.OIDC_LOGIN_FAILED, "OIDC mobile callback login failed");
+            auditService.log(AuditAction.OIDC_LOGIN_FAILED, "OIDC mobile callback login failed" + reason(e));
             throw e;
         }
     }
@@ -131,5 +131,13 @@ public class OidcAuthController {
             log.warn("Back-channel logout failed: {}", e.getMessage());
             return ResponseEntity.badRequest().build();
         }
+    }
+
+    /**
+     * Why it failed, for the audit entry. Written here, outside the login's transaction: an entry
+     * written inside it (e.g. a refused account takeover) would be rolled back with the login.
+     */
+    private static String reason(Exception e) {
+        return e instanceof org.booklore.exception.APIException && e.getMessage() != null ? ": " + e.getMessage() : "";
     }
 }

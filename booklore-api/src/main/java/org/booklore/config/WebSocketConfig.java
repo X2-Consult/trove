@@ -1,5 +1,6 @@
 package org.booklore.config;
 
+import org.booklore.config.security.WebSocketSessionRegistry;
 import org.booklore.config.security.interceptor.WebSocketAuthInterceptor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.annotation.Configuration;
@@ -9,6 +10,7 @@ import org.springframework.messaging.simp.config.MessageBrokerRegistry;
 import org.springframework.web.socket.config.annotation.EnableWebSocketMessageBroker;
 import org.springframework.web.socket.config.annotation.StompEndpointRegistry;
 import org.springframework.web.socket.config.annotation.WebSocketMessageBrokerConfigurer;
+import org.springframework.web.socket.config.annotation.WebSocketTransportRegistration;
 
 import java.util.Arrays;
 
@@ -19,10 +21,18 @@ public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
 
     private final WebSocketAuthInterceptor webSocketAuthInterceptor;
     private final Environment env;
+    private final WebSocketSessionRegistry webSocketSessionRegistry;
 
-    public WebSocketConfig(WebSocketAuthInterceptor webSocketAuthInterceptor, Environment env) {
+    public WebSocketConfig(WebSocketAuthInterceptor webSocketAuthInterceptor, Environment env,
+                           WebSocketSessionRegistry webSocketSessionRegistry) {
         this.webSocketAuthInterceptor = webSocketAuthInterceptor;
         this.env = env;
+        this.webSocketSessionRegistry = webSocketSessionRegistry;
+    }
+
+    @Override
+    public void configureWebSocketTransport(WebSocketTransportRegistration registration) {
+        registration.addDecoratorFactory(webSocketSessionRegistry);
     }
 
     @Override

@@ -34,14 +34,22 @@ public class OidcClaimExtractor {
         String pictureUrl = getStringClaim(claims, userInfo, null, "picture");
         List<String> groups = getListClaim(claims, userInfo, mapping.getGroups(), "groups");
 
-        boolean emailVerified = isTrue(claims.getClaim("email_verified"))
-                || (userInfo != null && isTrue(userInfo.get("email_verified")));
+        // email_verified vouches for the standard "email" claim from the same source, nothing else.
+        // The email used here may come from an admin-mapped claim (say "mail"), which the user may
+        // be able to edit; it only counts as verified if it's the same address.
+        boolean emailVerified = email != null && (
+                (isTrue(claims.getClaim("email_verified")) && sameAddress(email, claims.getClaim("email")))
+                || (userInfo != null && isTrue(userInfo.get("email_verified")) && sameAddress(email, userInfo.get("email"))));
 
         if (username == null || username.isBlank()) {
             username = email != null ? email : subject;
         }
 
         return new OidcUserClaims(username, email, name, subject, pictureUrl, groups, emailVerified);
+    }
+
+    private static boolean sameAddress(String email, Object standardEmail) {
+        return standardEmail instanceof String s && email.trim().equalsIgnoreCase(s.trim());
     }
 
     // Most providers send a JSON boolean; some (AWS Cognito among them) send the string "true".

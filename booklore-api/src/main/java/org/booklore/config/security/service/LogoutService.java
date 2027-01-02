@@ -56,7 +56,11 @@ public class LogoutService {
         }
 
         if (refreshToken != null && !refreshToken.isBlank()) {
+            // Logging out signs out every session, so only a token that still works may do it: a
+            // revoked or expired one (an old copy, a tab that lost a refresh race) mustn't end the
+            // sessions that replaced it.
             RefreshTokenEntity tokenEntity = refreshTokenRepository.findByRawToken(refreshToken)
+                    .filter(t -> !t.isRevoked() && t.getExpiryDate().isAfter(Instant.now()))
                     .orElseThrow(() -> ApiError.GENERIC_UNAUTHORIZED.createException("Invalid refresh token"));
             return tokenEntity.getUser();
         }
@@ -65,6 +69,7 @@ public class LogoutService {
     }
 
     private void revokeRefreshToken(BookLoreUserEntity user) {
+        authenticationService.forgetRecentRotations(user.getId());
         refreshTokenRepository.findAllByUserAndRevokedFalse(user).forEach(token -> {
             token.setRevoked(true);
             token.setRevocationDate(Instant.now());

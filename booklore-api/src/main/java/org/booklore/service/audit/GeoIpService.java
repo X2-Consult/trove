@@ -12,8 +12,6 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
-import java.util.Map;
-import java.util.concurrent.ConcurrentHashMap;
 
 @Slf4j
 @Service
@@ -25,13 +23,19 @@ public class GeoIpService {
 
     private final HttpClient httpClient;
     private final ObjectMapper objectMapper = new ObjectMapper();
-    private final Map<String, String> cache = new ConcurrentHashMap<>();
+    // Bounded: audited requests come from any address on the internet (failed logins included), and
+    // an unbounded map would grow with every new one.
+    private final com.github.benmanes.caffeine.cache.Cache<String, String> cache =
+            com.github.benmanes.caffeine.cache.Caffeine.newBuilder()
+                    .maximumSize(10_000)
+                    .expireAfterWrite(java.time.Duration.ofDays(1))
+                    .build();
 
     public String resolveCountryCode(String ip) {
         if (ip == null || ip.isBlank() || isPrivateOrLocal(ip)) {
             return null;
         }
-        String result = cache.get(ip);
+        String result = cache.getIfPresent(ip);
         if (result == null) {
             result = fetchCountryCode(ip);
             cache.put(ip, result);

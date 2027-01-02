@@ -91,6 +91,7 @@ class LogoutServiceTest {
         var user = buildUser(2L, "tokenuser", ProvisioningMethod.LOCAL);
         var tokenEntity = new RefreshTokenEntity();
         tokenEntity.setUser(user);
+        tokenEntity.setExpiryDate(java.time.Instant.now().plusSeconds(3600));
 
         when(refreshTokenRepository.findByRawToken("valid-token")).thenReturn(Optional.of(tokenEntity));
         when(refreshTokenRepository.findAllByUserAndRevokedFalse(user)).thenReturn(List.of());
@@ -99,6 +100,21 @@ class LogoutServiceTest {
 
         assertThat(response.logoutUrl()).isNull();
         verify(refreshTokenRepository).findByRawToken("valid-token");
+    }
+
+    @Test
+    void logout_withAnAlreadyRevokedRefreshToken_signsNothingOut() {
+        // An old copy of a token (or a tab that lost a refresh race) mustn't end the sessions that
+        // replaced it.
+        var user = buildUser(2L, "tokenuser", ProvisioningMethod.LOCAL);
+        var tokenEntity = new RefreshTokenEntity();
+        tokenEntity.setUser(user);
+        tokenEntity.setRevoked(true);
+        tokenEntity.setExpiryDate(java.time.Instant.now().plusSeconds(3600));
+        when(refreshTokenRepository.findByRawToken("old-token")).thenReturn(Optional.of(tokenEntity));
+
+        assertThatThrownBy(() -> logoutService.logout(null, "old-token", null)).isInstanceOf(APIException.class);
+        verify(refreshTokenRepository, never()).findAllByUserAndRevokedFalse(any());
     }
 
     @Test

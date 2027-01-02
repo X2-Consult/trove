@@ -44,7 +44,8 @@ public class KoreaderAuthFilter extends OncePerRequestFilter {
             // KOReader sends the password (as its MD5) on every request; rate limit the guesses
             // like any other sign-in.
             String ip = request.getRemoteAddr();
-            if (authRateLimitService.isLoginRateLimited(AuthRateLimitService.Realm.KOREADER, ip, username)) {
+            var attempt = authRateLimitService.begin(AuthRateLimitService.Realm.KOREADER, ip, username, key);
+            if (attempt.isRefused()) {
                 response.setHeader("Retry-After", "900");
                 response.sendError(429, "Too many failed login attempts. Please try again later.");
                 return;
@@ -70,11 +71,11 @@ public class KoreaderAuthFilter extends OncePerRequestFilter {
                 UsernamePasswordAuthenticationToken auth = new UsernamePasswordAuthenticationToken(userDetails, null, userDetails.getAuthorities());
 
                 SecurityContextHolder.getContext().setAuthentication(auth);
-                authRateLimitService.recordSuccessfulLogin(AuthRateLimitService.Realm.KOREADER, ip, username);
+                attempt.succeeded();
             } else {
                 // Unknown user and wrong password look the same to the client, and count the same.
                 log.warn("KOReader auth failed for a request from {}", ip);
-                authRateLimitService.recordFailedLogin(AuthRateLimitService.Realm.KOREADER, ip, username);
+                attempt.failed();
             }
         } else {
             log.warn("Missing KOReader headers");

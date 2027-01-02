@@ -69,4 +69,24 @@ class RemoteAuthProxyGuardTest {
         direct.setAttribute(PeerAddressValve.ATTRIBUTE, "203.0.113.9");
         assertThat(guard.isFromTrustedProxy(direct)).isFalse();
     }
+
+    @Test
+    void hostnamesAreRefusedAtStartup() {
+        assertThatThrownBy(() -> guard("caddy")).isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("hostnames");
+        assertThatThrownBy(() -> guard("proxy.local/32")).isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void linkLocalPeerWithAHyphenatedInterfaceNameMatches() {
+        assertThat(guard("fe80::/10").isTrusted("fe80:0:0:0:42:acff:fe11:2%br-5f3c2a")).isTrue();
+    }
+
+    @Test
+    void eachAddressIsReportedOncePerWindow() {
+        var guard = guard("127.0.0.1");
+        assertThat(guard.firstRefusalInWindow("203.0.113.9")).isTrue();
+        assertThat(guard.firstRefusalInWindow("203.0.113.9")).isFalse();
+        assertThat(guard.firstRefusalInWindow("203.0.113.10")).isTrue();
+    }
 }

@@ -281,4 +281,53 @@ class OidcClaimExtractorTest {
         assertThat(result.pictureUrl()).isEqualTo("https://example.com/maya.jpg");
         assertThat(result.groups()).containsExactly("architects");
     }
+
+    @Test
+    void emailIsVerifiedWhenTheProviderSaysSoForThatAddress() {
+        JWTClaimsSet claims = new JWTClaimsSet.Builder().subject("s")
+                .claim("email", "alice@example.com").claim("email_verified", true).build();
+
+        assertThat(extractor.extractClaims(claims, mapping, Map.of()).emailVerified()).isTrue();
+    }
+
+    @Test
+    void stringTrueCountsAsVerified_fromUserInfoToo() {
+        JWTClaimsSet claims = new JWTClaimsSet.Builder().subject("s").build();
+        Map<String, Object> userInfo = Map.of("email", "alice@example.com", "email_verified", "true");
+
+        assertThat(extractor.extractClaims(claims, mapping, userInfo).emailVerified()).isTrue();
+    }
+
+    @Test
+    void unverifiedOrMissingFlagMeansUnverified() {
+        JWTClaimsSet claims = new JWTClaimsSet.Builder().subject("s")
+                .claim("email", "alice@example.com").claim("email_verified", false).build();
+        JWTClaimsSet noFlag = new JWTClaimsSet.Builder().subject("s").claim("email", "alice@example.com").build();
+
+        assertThat(extractor.extractClaims(claims, mapping, Map.of()).emailVerified()).isFalse();
+        assertThat(extractor.extractClaims(noFlag, mapping, Map.of()).emailVerified()).isFalse();
+    }
+
+    @Test
+    void aVerifiedStandardEmailDoesNotVouchForADifferentMappedEmail() {
+        // Email mapped to a custom (possibly user-editable) attribute: the verified flag is about
+        // the standard "email" claim, so it says nothing about "mail".
+        mapping.setEmail("mail");
+        JWTClaimsSet claims = new JWTClaimsSet.Builder().subject("s")
+                .claim("email", "attacker@example.com").claim("email_verified", true)
+                .claim("mail", "admin@example.com").build();
+
+        OidcUserClaims result = extractor.extractClaims(claims, mapping, Map.of());
+
+        assertThat(result.email()).isEqualTo("admin@example.com");
+        assertThat(result.emailVerified()).isFalse();
+    }
+
+    @Test
+    void aVerifiedFlagInOneSourceDoesNotVouchForTheOthersEmail() {
+        JWTClaimsSet claims = new JWTClaimsSet.Builder().subject("s").claim("email_verified", true).build();
+        Map<String, Object> userInfo = Map.of("email", "someone@example.com");
+
+        assertThat(extractor.extractClaims(claims, mapping, userInfo).emailVerified()).isFalse();
+    }
 }

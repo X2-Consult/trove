@@ -107,6 +107,9 @@ export class LoginComponent implements OnInit {
   }
 
   private resolveOidcError(error: string): string {
+    if (error.startsWith('An account named')) {
+      return this.translocoService.translate('auth.login.oidcErrors.accountNotLinkable');
+    }
     if (error.startsWith('OIDC user')) {
       return this.translocoService.translate('auth.login.oidcErrors.userNotProvisioned');
     }

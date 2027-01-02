@@ -6,8 +6,9 @@ Trove supports **Forward Auth**, allowing you to specify when a user is logged i
 
 **Important**: with forward auth on, Trove signs in whoever the `Remote-User` header names, so it must only believe that header from your authenticating proxy. Anyone can put a header on a request.
 
-- Trove accepts the headers only from the addresses in `REMOTE_AUTH_TRUSTED_PROXIES`, checked against the address that actually connected, not `X-Forwarded-For`. A remote login from anywhere else is refused (HTTP 403) and logged.
-- The default trusts this machine and private networks (`127.0.0.0/8,::1/128,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,fc00::/7`), so a proxy in the same Docker network or on the LAN works out of the box. Anything else on those networks is trusted too, though, so **set it to just your proxy's address** where you can.
+- Trove accepts the headers only from the addresses in `REMOTE_AUTH_TRUSTED_PROXIES`, checked against the address that actually connected, not `X-Forwarded-For`. A remote login from anywhere else is refused (HTTP 403) and logged, once per address every 15 minutes.
+- The default is this machine only (`127.0.0.0/8,::1/128`), which suits a proxy on the same host. **A proxy in another container or on another machine needs its address listed**, e.g. `REMOTE_AUTH_TRUSTED_PROXIES=172.18.0.5`. Until it's listed, remote logins are refused and the log says which address to add.
+- List IP addresses or CIDR ranges, not hostnames: a name would be looked up once at startup and go on being trusted after it moved. Avoid whole private ranges: on Docker, connections relayed through a published port arrive from the bridge gateway (e.g. `172.17.0.1`), so trusting `172.16.0.0/12` would trust them too.
 - Your proxy must replace or strip any `Remote-*` headers the client sends, not pass them on. Authelia, Authentik and Caddy's `forward_auth` with `copy_headers` do this.
 - Don't publish Trove's own port (6060) to the internet. Route everything through the proxy.
 
@@ -32,7 +33,7 @@ REMOTE_AUTH_HEADER_GROUPS=Remote-Groups    # Groups/roles
 REMOTE_AUTH_ADMIN_GROUP=admin              # Specify this if you want a group to automatically get admin rights
 
 # Reverse proxies allowed to send these headers (comma-separated IPs or CIDR ranges)
-REMOTE_AUTH_TRUSTED_PROXIES=172.18.0.5     # e.g. your proxy container's address. Default: localhost + private networks
+REMOTE_AUTH_TRUSTED_PROXIES=172.18.0.5     # your proxy's address (IPs/CIDRs, no hostnames). Default: this machine only
 
 # Groups delimiter pattern (optional)
 REMOTE_AUTH_GROUPS_DELIMITER=\\s+          # Regex pattern for splitting groups. Default: "\\s+" (whitespace)

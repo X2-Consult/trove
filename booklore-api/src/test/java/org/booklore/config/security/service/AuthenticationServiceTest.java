@@ -53,15 +53,19 @@ class AuthenticationServiceTest {
     @Mock private JwtUtils jwtUtils;
     @Mock private DefaultSettingInitializer defaultSettingInitializer;
     @Mock private AuditService auditService;
-    @Mock private AuthRateLimitService authRateLimitService;
+    private AuthRateLimitService authRateLimitService;
     @Mock private AppSettingService appSettingService;
 
     @Captor private ArgumentCaptor<RefreshTokenEntity> refreshTokenCaptor;
 
     private AuthenticationService authenticationService;
 
+    // Shaped like a real BCrypt hash: anything else is treated as a placeholder (OIDC/remote accounts).
+    private static final String BCRYPT_LIKE = "$2a$10$" + "a".repeat(53);
+
     @BeforeEach
     void setUp() {
+        authRateLimitService = new AuthRateLimitService(auditService);
         authenticationService = new AuthenticationService(
                 appProperties, userRepository, refreshTokenRepository,
                 userProvisioningService, passwordEncoder, jwtUtils,
@@ -95,7 +99,7 @@ class AuthenticationServiceTest {
 
         assertThatThrownBy(() -> authenticationService.loginUser(request))
                 .isInstanceOf(APIException.class)
-                .hasMessageContaining("Local login is disabled");
+                .hasMessageContaining("password sign-in is disabled");
     }
 
     @Test
@@ -111,7 +115,7 @@ class AuthenticationServiceTest {
 
         assertThatThrownBy(() -> authenticationService.loginUser(request))
                 .isInstanceOf(APIException.class)
-                .hasMessageContaining("Local login is disabled");
+                .hasMessageContaining("password sign-in is disabled");
     }
 
     @Test
@@ -124,7 +128,7 @@ class AuthenticationServiceTest {
         var user = BookLoreUserEntity.builder()
                 .id(1L)
                 .username("admin")
-                .passwordHash("$2a$10$hashedpassword")
+                .passwordHash(BCRYPT_LIKE)
                 .permissions(permissions)
                 .build();
 
@@ -155,7 +159,7 @@ class AuthenticationServiceTest {
         var user = BookLoreUserEntity.builder()
                 .id(2L)
                 .username("normaluser")
-                .passwordHash("$2a$10$hashedpassword")
+                .passwordHash(BCRYPT_LIKE)
                 .permissions(permissions)
                 .build();
 
@@ -243,9 +247,9 @@ class AuthenticationServiceTest {
         appSettings.setOidcForceOnlyMode(true);
         when(appSettingService.getAppSettings()).thenReturn(appSettings);
         var permissions = UserPermissionsEntity.builder().permissionAdmin(true).build();
-        var admin = BookLoreUserEntity.builder().id(1L).username("admin").passwordHash("$2a$10$hash").permissions(permissions).build();
+        var admin = BookLoreUserEntity.builder().id(1L).username("admin").passwordHash(BCRYPT_LIKE).permissions(permissions).build();
         when(userRepository.findByUsername("admin")).thenReturn(Optional.of(admin));
-        when(passwordEncoder.matches("wrong", "$2a$10$hash")).thenReturn(false);
+        when(passwordEncoder.matches("wrong", BCRYPT_LIKE)).thenReturn(false);
 
         var request = new UserLoginRequest();
         request.setUsername("admin");
@@ -254,8 +258,7 @@ class AuthenticationServiceTest {
         // Same as a non-admin or unknown user, so the response doesn't reveal who the admins are.
         assertThatThrownBy(() -> authenticationService.loginUser(request))
                 .isInstanceOf(APIException.class)
-                .hasMessageContaining("Local login is disabled");
-        verify(authRateLimitService).recordFailedLogin(AuthRateLimitService.Realm.LOGIN, "127.0.0.1", "admin");
+                .hasMessageContaining("password sign-in is disabled");
     }
 
     @Test
@@ -302,5 +305,79 @@ class AuthenticationServiceTest {
         var response = authenticationService.refreshToken("raw-refresh");
 
         assertThat(response.getBody()).containsEntry("accessToken", "new-access").containsEntry("refreshToken", "new-refresh");
+    }
+
+    @Test
+    void refreshToken_theSameTokenSentTwiceAtOnceGetsTheSamePair_notASignOut() {
+        var user = BookLoreUserEntity.builder().id(10L).username("testuser").build();
+        var stored = RefreshTokenEntity.builder().id(32L).user(user).token("hash")
+                .expiryDate(Instant.now().plus(Duration.ofDays(1))).revoked(false).build();
+        when(refreshTokenRepository.findByRawToken("raw-refresh")).thenReturn(Optional.of(stored));
+        when(jwtUtils.validateToken("raw-refresh")).thenReturn(true);
+        when(refreshTokenRepository.revokeIfActive(any(), any())).thenReturn(1);
+        when(jwtUtils.generateAccessToken(user)).thenReturn("new-access");
+        when(jwtUtils.generateRefreshToken(user)).thenReturn("new-refresh");
+
+        var first = authenticationService.refreshToken("raw-refresh");
+        var second = authenticationService.refreshToken("raw-refresh");
+
+        assertThat(second.getBody()).isEqualTo(first.getBody());
+        verify(refreshTokenRepository, org.mockito.Mockito.times(1)).revokeIfActive(any(), any());
+    }
+
+    @Test
+    void refreshToken_afterTheUsersSessionsAreRevokedTheGracePairIsGone() {
+        var user = BookLoreUserEntity.builder().id(11L).username("testuser").build();
+        var stored = RefreshTokenEntity.builder().id(33L).user(user).token("hash")
+                .expiryDate(Instant.now().plus(Duration.ofDays(1))).revoked(false).build();
+        when(refreshTokenRepository.findByRawToken("raw-refresh")).thenReturn(Optional.of(stored));
+        when(jwtUtils.validateToken("raw-refresh")).thenReturn(true);
+        when(refreshTokenRepository.revokeIfActive(any(), any())).thenReturn(1, 0);
+        when(jwtUtils.generateAccessToken(user)).thenReturn("new-access");
+        when(jwtUtils.generateRefreshToken(user)).thenReturn("new-refresh");
+
+        authenticationService.refreshToken("raw-refresh");
+        authenticationService.forgetRecentRotations(11L);
+
+        assertThatThrownBy(() -> authenticationService.refreshToken("raw-refresh")).isInstanceOf(APIException.class);
+    }
+
+    @Test
+    void refreshToken_keepsAShorterSessionLifetime() {
+        var user = BookLoreUserEntity.builder().id(12L).username("testuser").build();
+        Instant issued = Instant.now().minus(Duration.ofHours(1));
+        var stored = RefreshTokenEntity.builder().id(34L).user(user).token("hash")
+                .expiryDate(issued.plus(Duration.ofHours(8))).revoked(false).build();
+        var claims = io.jsonwebtoken.Jwts.claims().issuedAt(java.util.Date.from(issued)).build();
+        when(refreshTokenRepository.findByRawToken("raw-refresh")).thenReturn(Optional.of(stored));
+        when(jwtUtils.validateToken("raw-refresh")).thenReturn(true);
+        when(jwtUtils.extractClaims("raw-refresh")).thenReturn(claims);
+        when(refreshTokenRepository.revokeIfActive(any(), any())).thenReturn(1);
+        when(jwtUtils.generateAccessToken(user)).thenReturn("new-access");
+        when(jwtUtils.generateRefreshToken(user)).thenReturn("new-refresh");
+
+        authenticationService.refreshToken("raw-refresh");
+
+        verify(refreshTokenRepository).save(refreshTokenCaptor.capture());
+        assertThat(refreshTokenCaptor.getValue().getExpiryDate())
+                .isCloseTo(Instant.now().plus(Duration.ofHours(8)), within(1, java.time.temporal.ChronoUnit.MINUTES));
+    }
+
+    @Test
+    void loginUser_placeholderPasswordHashCostsTheSameAsARealOne() {
+        var appSettings = new AppSettings();
+        when(appSettingService.getAppSettings()).thenReturn(appSettings);
+        var oidcUser = BookLoreUserEntity.builder().id(13L).username("oidc-user")
+                .passwordHash("OIDC_USER_0b0d8e1a-1111-2222-3333-444455556666").build();
+        when(userRepository.findByUsername("oidc-user")).thenReturn(Optional.of(oidcUser));
+
+        var request = new UserLoginRequest();
+        request.setUsername("oidc-user");
+        request.setPassword("anything");
+
+        assertThatThrownBy(() -> authenticationService.loginUser(request)).isInstanceOf(APIException.class);
+        // The dummy hash was checked (as for an unknown user), never the placeholder.
+        verify(passwordEncoder).matches("anything", "$2a$10$dummy");
+        verify(passwordEncoder, org.mockito.Mockito.never()).matches("anything", oidcUser.getPasswordHash());
     }
 }

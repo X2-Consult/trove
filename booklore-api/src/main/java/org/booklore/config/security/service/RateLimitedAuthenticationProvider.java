@@ -34,20 +34,27 @@ public class RateLimitedAuthenticationProvider implements AuthenticationProvider
 
     @Override
     public Authentication authenticate(Authentication authentication) throws AuthenticationException {
-        String ip = clientIp();
-        String username = authentication.getName();
-        if (rateLimitService.isLoginRateLimited(realm, ip, username)) {
+        Object credentials = authentication.getCredentials();
+        AuthRateLimitService.Attempt attempt = rateLimitService.begin(realm, clientIp(), authentication.getName(),
+                credentials == null ? null : credentials.toString());
+        if (attempt.isRefused()) {
             throw new RateLimitedException();
         }
         try {
             Authentication result = delegate.authenticate(authentication);
             if (result != null && result.isAuthenticated()) {
-                rateLimitService.recordSuccessfulLogin(realm, ip, username);
+                attempt.succeeded();
+            } else {
+                attempt.failed();
             }
             return result;
         } catch (BadCredentialsException e) {
             // DaoAuthenticationProvider reports unknown users as bad credentials too, so both count.
-            rateLimitService.recordFailedLogin(realm, ip, username);
+            attempt.failed();
+            throw e;
+        } catch (AuthenticationException e) {
+            // Disabled or locked accounts and the like: not a password guess, so it doesn't count.
+            attempt.abandoned();
             throw e;
         }
     }

@@ -1,6 +1,7 @@
 package org.booklore.config.security.interceptor;
 
 import org.booklore.config.security.JwtUtils;
+import org.booklore.config.security.WebSocketSessionRegistry;
 import org.booklore.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -48,10 +49,28 @@ public class WebSocketAuthInterceptor implements ChannelInterceptor {
             }
 
             accessor.setUser(auth);
+            rememberToken(accessor, token);
             log.debug("WebSocket authentication successful for user: {}", auth.getName());
         }
 
         return message;
+    }
+
+    /** Records whose token opened the session and when it was issued, for WebSocketSessionRegistry. */
+    private void rememberToken(StompHeaderAccessor accessor, String token) {
+        var attributes = accessor.getSessionAttributes();
+        if (attributes == null) {
+            return;
+        }
+        try {
+            var claims = jwtUtils.extractClaims(token);
+            attributes.put(WebSocketSessionRegistry.USER_ID_ATTRIBUTE, jwtUtils.extractUserId(token));
+            if (claims.getIssuedAt() != null) {
+                attributes.put(WebSocketSessionRegistry.TOKEN_ISSUED_AT_ATTRIBUTE, claims.getIssuedAt().toInstant());
+            }
+        } catch (RuntimeException e) {
+            log.debug("Couldn't record the WebSocket session's token: {}", e.getMessage());
+        }
     }
 
     private Authentication authenticateToken(String token) {

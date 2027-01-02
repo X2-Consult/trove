@@ -60,8 +60,8 @@
         "defaultLibraryAccess": "Standard biblioteksåtkomst",
         "selectLibraries": "Välj bibliotek som nya användare kan komma åt",
         "linkLocalLabel": "Länka befintliga lokala konton",
-        "linkLocalDesc": "När det är aktiverat kommer befintliga lokalt skapade användare automatiskt att länkas till sin OIDC-identitet vid första OIDC-inloggningen om användarnamnen matchar. När det är inaktiverat kan endast användare som ursprungligen skapades via OIDC matchas med användarnamn.",
-        "linkLocalWarning": "Överväg att inaktivera detta efter att alla befintliga användare har loggat in via OIDC minst en gång. Om du lämnar det påslaget kan alla med ett matchande användarnamn hos din OIDC-leverantör ta över ett lokalt konto."
+        "linkLocalDesc": "När det är aktiverat länkas ett befintligt lokalt konto till en OIDC-identitet vid första OIDC-inloggningen om användarnamnen matchar och kontots e-postadress matchar den adress som din OIDC-leverantör har verifierat. Konton som redan är länkade till en OIDC-identitet kan bara användas av den identiteten.",
+        "linkLocalWarning": "Ge varje lokalt konto samma e-postadress som dess OIDC-konto innan du aktiverar detta. Utan en verifierad matchande e-postadress länkas inte kontot och inloggningen nekas."
     },
     "perms": {
         "uploadBooks": "Ladda upp böcker",

@@ -448,7 +448,15 @@ export class UserService {
       userId: userId,
       newPassword: newPassword
     };
-    return this.http.put<void>(`${this.userUrl}/change-user-password`, payload).pipe(
+    // Every session of the user's is signed out. When admins reset their own password here, the
+    // server returns a new token pair for this session; keep it, as changePassword does.
+    return this.http.put<{ accessToken?: string; refreshToken?: string } | null>(`${this.userUrl}/change-user-password`, payload).pipe(
+      tap((tokens) => {
+        if (tokens?.accessToken && tokens?.refreshToken) {
+          this.authService.saveInternalTokens(tokens.accessToken, tokens.refreshToken);
+        }
+      }),
+      map(() => undefined),
       catchError((error) => {
         const errorMessage = error?.error?.message || 'An unexpected error occurred. Please try again.';
         return throwError(() => new Error(errorMessage));

@@ -57,7 +57,8 @@ public class ApiTokenAuthFilter extends OncePerRequestFilter {
     /**
      * Reads an API token is refused even though it's a GET: these return other credentials or
      * secrets (the Kobo sync token, OPDS/KOReader accounts, SMTP and metadata-provider settings, the
-     * OIDC client secret), so reading them would turn a read-only token into a way to sign in
+     * OIDC client secret, server logs, which may hold old request paths with Kobo tokens in them, the
+     * server's file system), so reading them would turn a read-only token into a way to sign in
      * elsewhere. The web app reads them with a normal login.
      */
     static final List<String> SECRET_READ_PREFIXES = List.of(
@@ -65,7 +66,9 @@ public class ApiTokenAuthFilter extends OncePerRequestFilter {
             "/api/v1/kobo-settings",
             "/api/v1/koreader-users",
             "/api/v2/opds-users",
-            "/api/v1/email/providers",
+            "/api/v1/email",
+            "/api/v1/server-logs",
+            "/api/v1/path",
             "/api/v1/hardcover-sync-settings",
             "/api/v1/api-tokens",
             "/api/v1/audit-logs",

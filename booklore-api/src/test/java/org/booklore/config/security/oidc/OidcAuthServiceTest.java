@@ -471,18 +471,61 @@ class OidcAuthServiceTest {
     @Test
     void canLinkRules() {
         var claims = new OidcClaimExtractor.OidcUserClaims("jdoe", "JDoe@Example.com", null, "sub-1", null, List.of(), true);
-        var unbound = BookLoreUserEntity.builder().username("jdoe").email("jdoe@example.com").build();
-        var otherEmail = BookLoreUserEntity.builder().username("jdoe").email("someone@example.com").build();
-        var noEmail = BookLoreUserEntity.builder().username("jdoe").build();
-        var boundToOther = BookLoreUserEntity.builder().username("jdoe").email("jdoe@example.com").oidcSubject("sub-2").build();
-        var boundToSame = BookLoreUserEntity.builder().username("jdoe").oidcSubject("sub-1").build();
+        var unverified = new OidcClaimExtractor.OidcUserClaims("jdoe", "jdoe@example.com", null, "sub-1", null, List.of(), false);
+        var local = BookLoreUserEntity.builder().username("jdoe").email("jdoe@example.com").provisioningMethod(ProvisioningMethod.LOCAL).build();
+        var otherEmail = BookLoreUserEntity.builder().username("jdoe").email("someone@example.com").provisioningMethod(ProvisioningMethod.LOCAL).build();
+        var noEmail = BookLoreUserEntity.builder().username("jdoe").provisioningMethod(ProvisioningMethod.LOCAL).build();
+        var boundToOther = BookLoreUserEntity.builder().username("jdoe").email("jdoe@example.com")
+                .provisioningMethod(ProvisioningMethod.OIDC).oidcSubject("sub-2").oidcIssuer(ISSUER_URI).build();
+        var boundToSame = BookLoreUserEntity.builder().username("jdoe")
+                .provisioningMethod(ProvisioningMethod.OIDC).oidcSubject("sub-1").oidcIssuer(ISSUER_URI + "/").build();
+        var legacyOidc = BookLoreUserEntity.builder().username("jdoe").email("jdoe@example.com")
+                .provisioningMethod(ProvisioningMethod.OIDC).build();
 
-        assertThat(OidcAuthService.canLink(unbound, claims, true)).isTrue();
-        assertThat(OidcAuthService.canLink(unbound, claims, false)).isFalse();
-        assertThat(OidcAuthService.canLink(otherEmail, claims, true)).isFalse();
-        assertThat(OidcAuthService.canLink(noEmail, claims, true)).isFalse();
-        assertThat(OidcAuthService.canLink(boundToOther, claims, true)).isFalse();
-        assertThat(OidcAuthService.canLink(boundToSame, claims, false)).isTrue();
+        assertThat(OidcAuthService.canLink(local, claims, ISSUER_URI, true)).isTrue();
+        assertThat(OidcAuthService.canLink(local, claims, ISSUER_URI, false)).isFalse();
+        assertThat(OidcAuthService.canLink(local, unverified, ISSUER_URI, true)).isFalse();
+        assertThat(OidcAuthService.canLink(otherEmail, claims, ISSUER_URI, true)).isFalse();
+        assertThat(OidcAuthService.canLink(noEmail, claims, ISSUER_URI, true)).isFalse();
+        // Bound to this provider: only its own subject, whatever the email says.
+        assertThat(OidcAuthService.canLink(boundToOther, claims, ISSUER_URI, true)).isFalse();
+        assertThat(OidcAuthService.canLink(boundToSame, claims, ISSUER_URI, false)).isTrue();
+        // Made by OIDC before subjects were stored: a verified matching email re-binds it, with or
+        // without the local-linking setting.
+        assertThat(OidcAuthService.canLink(legacyOidc, claims, ISSUER_URI, false)).isTrue();
+        assertThat(OidcAuthService.canLink(legacyOidc, unverified, ISSUER_URI, true)).isFalse();
+    }
+
+    @Test
+    void aMatchingSubjectFromAnotherProviderProvesNothing() {
+        // Subjects are only unique per issuer: Gitea's user 3 isn't GitLab's user 3.
+        var claims = new OidcClaimExtractor.OidcUserClaims("alice", "attacker@example.com", null, "3", null, List.of(), true);
+        var alice = BookLoreUserEntity.builder().username("alice").email("alice@example.com")
+                .provisioningMethod(ProvisioningMethod.OIDC).oidcSubject("3").oidcIssuer("https://gitlab.example.com").build();
+
+        assertThat(OidcAuthService.canLink(alice, claims, "https://gitea.example.com", true)).isFalse();
+    }
+
+    @Test
+    void accountBoundToAProviderNoLongerConfiguredIsReboundOnAVerifiedMatchingEmail() {
+        var settings = enabledSettings();
+        withAutoProvision(settings, false, false);
+        var claims = new JWTClaimsSet.Builder().subject("new-sub").build();
+        var user = BookLoreUserEntity.builder()
+                .id(1L).username("jdoe").email("jdoe@example.com").name("John Doe")
+                .provisioningMethod(ProvisioningMethod.OIDC).oidcSubject("old-sub").oidcIssuer("https://old-idp.example.com")
+                .build();
+        stubLoginUpToClaims(settings, claims, userClaims("jdoe", "new-sub"));
+        when(userRepository.findByOidcIssuerAndOidcSubject(ISSUER_URI, "new-sub")).thenReturn(Optional.empty());
+        when(userRepository.findByUsername("jdoe")).thenReturn(Optional.of(user));
+        when(appSettingService.getSettingValue("oidc_session_duration_hours")).thenReturn(null);
+        when(authenticationService.loginUser(user)).thenReturn(ResponseEntity.ok(Map.of()));
+
+        oidcAuthService.exchangeCodeForTokens(CODE, CODE_VERIFIER, REDIRECT_URI, NONCE, mockRequest());
+
+        // Bound to the current provider now, so the next login finds it by issuer and subject.
+        assertThat(user.getOidcSubject()).isEqualTo("new-sub");
+        assertThat(user.getOidcIssuer()).isEqualTo(ISSUER_URI);
     }
 
     // --- syncExistingUser (indirect) ---

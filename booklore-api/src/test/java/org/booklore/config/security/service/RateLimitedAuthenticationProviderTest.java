@@ -40,13 +40,13 @@ class RateLimitedAuthenticationProviderTest {
     @Test
     void stopsCheckingPasswordsAfterTooManyWrongOnes() {
         when(delegate.authenticate(any())).thenThrow(new BadCredentialsException("Bad credentials"));
-        var attempt = new UsernamePasswordAuthenticationToken("reader", "guess");
 
         for (int i = 0; i < AuthRateLimitService.MAX_ATTEMPTS_PER_IP_AND_USER; i++) {
-            assertThatThrownBy(() -> provider.authenticate(attempt)).isInstanceOf(BadCredentialsException.class);
+            var guess = new UsernamePasswordAuthenticationToken("reader", "guess-" + i);
+            assertThatThrownBy(() -> provider.authenticate(guess)).isInstanceOf(BadCredentialsException.class);
         }
 
-        assertThatThrownBy(() -> provider.authenticate(attempt))
+        assertThatThrownBy(() -> provider.authenticate(new UsernamePasswordAuthenticationToken("reader", "next-guess")))
                 .isInstanceOf(RateLimitedAuthenticationProvider.RateLimitedException.class);
         verify(delegate, times(AuthRateLimitService.MAX_ATTEMPTS_PER_IP_AND_USER)).authenticate(any());
     }

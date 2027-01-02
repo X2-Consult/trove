@@ -24,7 +24,6 @@ import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
 import java.util.List;
@@ -134,32 +133,46 @@ public class AuthenticationService {
 
         String ip = RequestUtils.getCurrentRequest().getRemoteAddr();
         String username = loginRequest.getUsername();
-        authRateLimitService.checkLoginRateLimit(AuthRateLimitService.Realm.LOGIN, ip, username);
+        AuthRateLimitService.Attempt attempt = authRateLimitService.beginOrThrow(
+                AuthRateLimitService.Realm.LOGIN, ip, username, loginRequest.getPassword());
 
         BookLoreUserEntity user = userRepository.findByUsername(username).orElse(null);
 
-        boolean passwordMatches;
+        boolean passwordMatches = user != null && checkPassword(loginRequest.getPassword(), user.getPasswordHash());
         if (user == null) {
-            // Constant-time dummy BCrypt check prevents timing-based user enumeration:
-            // without this, unknown-user responses are ~3x faster than wrong-password responses.
+            // Same BCrypt work as a wrong password, so response times don't tell which usernames exist.
             passwordEncoder.matches(loginRequest.getPassword(), dummyPasswordHash);
-            passwordMatches = false;
-        } else {
-            passwordMatches = passwordEncoder.matches(loginRequest.getPassword(), user.getPasswordHash());
         }
         boolean allowed = passwordMatches
                 && (!oidcOnly || (user.getPermissions() != null && user.getPermissions().isPermissionAdmin()));
 
         if (!allowed) {
+            String who = AuthRateLimitService.loggableUsername(username);
             auditService.log(AuditAction.LOGIN_FAILED, user == null
-                    ? "Login failed for unknown user: " + username
-                    : "Login failed for user: " + username);
-            authRateLimitService.recordFailedLogin(AuthRateLimitService.Realm.LOGIN, ip, username);
+                    ? "Login failed for unknown user: " + who
+                    : "Login failed for user: " + who);
+            attempt.failed();
             throw oidcOnly ? ApiError.OIDC_ONLY_MODE.createException() : ApiError.INVALID_CREDENTIALS.createException();
         }
 
-        authRateLimitService.recordSuccessfulLogin(AuthRateLimitService.Realm.LOGIN, ip, username);
+        attempt.succeeded();
         return loginUser(user);
+    }
+
+    // BCrypt's own output: $2a$, $2b$ or $2y$, a two-digit cost, then 53 characters of salt and hash.
+    private static final java.util.regex.Pattern BCRYPT_HASH = java.util.regex.Pattern.compile("^\\$2[aby]?\\$\\d\\d\\$[./A-Za-z0-9]{53}$");
+
+    /**
+     * Checks a password against a stored hash with the same cost whatever is stored. Accounts made by
+     * OIDC or remote auth hold a placeholder that isn't a BCrypt hash; BCrypt rejects those at once,
+     * which would let response times pick out which usernames are such accounts.
+     */
+    public boolean checkPassword(String rawPassword, String storedHash) {
+        if (storedHash == null || !BCRYPT_HASH.matcher(storedHash).matches()) {
+            passwordEncoder.matches(rawPassword, dummyPasswordHash);
+            return false;
+        }
+        return passwordEncoder.matches(rawPassword, storedHash);
     }
 
     public ResponseEntity<Map<String, String>> loginRemote(String name, String username, String email, String groups) {
@@ -216,35 +229,89 @@ public class AuthenticationService {
         );
     }
 
-    @Transactional
+    /**
+     * Swaps a refresh token for a new pair. Each token can be redeemed once; but a client that sends
+     * the same token twice at once (two browser tabs waking up together) gets the same new pair for
+     * both, for {@link #ROTATION_GRACE}, instead of one of them being signed out. Only the pair from
+     * that one rotation is handed out again, and it's dropped when the user's sessions are revoked.
+     */
     public ResponseEntity<Map<String, String>> refreshToken(String token) {
         String ip = RequestUtils.getCurrentRequest().getRemoteAddr();
         authRateLimitService.checkRefreshRateLimit(ip);
 
-        RefreshTokenEntity storedToken = refreshTokenRepository.findByRawToken(token).orElseThrow(() -> {
+        if (token == null || token.isBlank()) {
             authRateLimitService.recordFailedRefreshAttempt(ip);
-            return ApiError.INVALID_CREDENTIALS.createException("Refresh token not found");
-        });
+            throw ApiError.INVALID_CREDENTIALS.createException("Refresh token not found");
+        }
+        String tokenHash = RefreshTokenHashes.hash(token);
+
+        Rotation rotation;
+        try {
+            // Atomic per token: a second request with the same token waits for the first and then
+            // gets its result.
+            rotation = recentRotations.get(tokenHash, ignored -> rotate(token));
+        } catch (org.booklore.exception.APIException e) {
+            authRateLimitService.recordFailedRefreshAttempt(ip);
+            throw e;
+        }
+
+        authRateLimitService.resetRefreshAttempts(ip);
+        return ResponseEntity.ok(Map.of(
+                "accessToken", rotation.accessToken(),
+                "refreshToken", rotation.refreshToken()
+        ));
+    }
+
+    private Rotation rotate(String token) {
+        RefreshTokenEntity storedToken = refreshTokenRepository.findByRawToken(token)
+                .orElseThrow(() -> ApiError.INVALID_CREDENTIALS.createException("Refresh token not found"));
 
         if (storedToken.isRevoked() || storedToken.getExpiryDate().isBefore(Instant.now()) || !jwtUtils.validateToken(token)) {
-            authRateLimitService.recordFailedRefreshAttempt(ip);
             throw ApiError.INVALID_CREDENTIALS.createException("Invalid or expired refresh token");
         }
 
         // Claim the token atomically: of two refreshes racing with it, only one gets a new session.
         if (refreshTokenRepository.revokeIfActive(storedToken.getId(), Instant.now()) != 1) {
-            authRateLimitService.recordFailedRefreshAttempt(ip);
             throw ApiError.INVALID_CREDENTIALS.createException("Invalid or expired refresh token");
         }
 
         BookLoreUserEntity user = storedToken.getUser();
-        Map<String, String> tokens = issueTokens(user, null);
-
-        authRateLimitService.resetRefreshAttempts(ip);
-
-        return ResponseEntity.ok(Map.of(
-                "accessToken", tokens.get("accessToken"),
-                "refreshToken", tokens.get("refreshToken")
-        ));
+        Map<String, String> tokens = issueTokens(user, sessionLifetimeMs(storedToken, token));
+        return new Rotation(user.getId(), tokens.get("accessToken"), tokens.get("refreshToken"));
     }
+
+    /**
+     * How long the replacement refresh token lasts: as long as the one it replaces was issued for,
+     * so a shorter OIDC session duration (oidc_session_duration_hours) holds across refreshes
+     * instead of turning into the 30-day default after the first one.
+     */
+    private Long sessionLifetimeMs(RefreshTokenEntity storedToken, String token) {
+        try {
+            java.util.Date issuedAt = jwtUtils.extractClaims(token).getIssuedAt();
+            if (issuedAt == null) {
+                return null;
+            }
+            long lifetime = storedToken.getExpiryDate().toEpochMilli() - issuedAt.getTime();
+            return lifetime > 0 && lifetime < jwtUtils.getRefreshTokenExpirationMs() ? lifetime : null;
+        } catch (RuntimeException e) {
+            return null;
+        }
+    }
+
+    /** Forgets any just-rotated pair of the user's, so it isn't handed out again after their sessions end. */
+    public void forgetRecentRotations(Long userId) {
+        if (userId != null) {
+            recentRotations.asMap().values().removeIf(r -> userId.equals(r.userId()));
+        }
+    }
+
+    private record Rotation(Long userId, String accessToken, String refreshToken) {}
+
+    static final java.time.Duration ROTATION_GRACE = java.time.Duration.ofSeconds(15);
+
+    private final com.github.benmanes.caffeine.cache.Cache<String, Rotation> recentRotations =
+            com.github.benmanes.caffeine.cache.Caffeine.newBuilder()
+                    .expireAfterWrite(ROTATION_GRACE)
+                    .maximumSize(10_000)
+                    .build();
 }

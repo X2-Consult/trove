@@ -20,9 +20,17 @@ import java.util.regex.Pattern;
 public class RemoteAuthProxyGuard {
 
     // A literal IPv4 or IPv6 address. IpAddressMatcher resolves anything else through DNS.
-    private static final Pattern LITERAL_IP = Pattern.compile("^[0-9a-fA-F:.]+(%[\\w.]+)?$");
+    // Zone IDs are interface names, which may contain hyphens (Docker's br-1a2b3c).
+    private static final Pattern LITERAL_IP = Pattern.compile("^[0-9a-fA-F:.]+(%[\\w.\\-]+)?$");
+    private static final Pattern IP_OR_CIDR = Pattern.compile("^[0-9a-fA-F:.]+(/\\d{1,3})?$");
 
     private final List<IpAddressMatcher> trustedProxies;
+    // Refusals already logged and audited, so a client calling in a loop adds one entry per window.
+    private final com.github.benmanes.caffeine.cache.Cache<String, Boolean> reportedRefusals =
+            com.github.benmanes.caffeine.cache.Caffeine.newBuilder()
+                    .maximumSize(10_000)
+                    .expireAfterWrite(java.time.Duration.ofMinutes(15))
+                    .build();
 
     public RemoteAuthProxyGuard(AppProperties appProperties) {
         AppProperties.RemoteAuth remoteAuth = appProperties.getRemoteAuth();
@@ -32,7 +40,7 @@ public class RemoteAuthProxyGuard {
         this.trustedProxies = configured.stream()
                 .map(String::trim)
                 .filter(s -> !s.isEmpty())
-                .map(IpAddressMatcher::new)
+                .map(RemoteAuthProxyGuard::matcher)
                 .toList();
         if (remoteAuth != null && remoteAuth.isEnabled()) {
             if (trustedProxies.isEmpty()) {
@@ -43,8 +51,27 @@ public class RemoteAuthProxyGuard {
         }
     }
 
+    /**
+     * Only literal addresses and ranges. IpAddressMatcher would resolve a hostname once, at startup,
+     * and go on trusting that address after the name moved (a recreated container), possibly to
+     * something else.
+     */
+    private static IpAddressMatcher matcher(String entry) {
+        if (!IP_OR_CIDR.matcher(entry).matches()) {
+            throw new IllegalArgumentException("REMOTE_AUTH_TRUSTED_PROXIES: '" + entry
+                    + "' isn't an IP address or CIDR range (hostnames aren't accepted)");
+        }
+        return new IpAddressMatcher(entry);
+    }
+
     public boolean isFromTrustedProxy(HttpServletRequest request) {
         return isTrusted(PeerAddressValve.peerAddress(request));
+    }
+
+    /** True the first time an address is refused in a 15-minute window: report it then, not every time. */
+    public boolean firstRefusalInWindow(String address) {
+        String key = address == null ? "" : (address.length() > 64 ? address.substring(0, 64) : address);
+        return reportedRefusals.asMap().putIfAbsent(key, Boolean.TRUE) == null;
     }
 
     boolean isTrusted(String address) {
