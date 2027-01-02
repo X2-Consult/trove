@@ -29,7 +29,7 @@
   "isAccessibleForFree": true,
   "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"},
   "screenshot": "{{SITE_URL}}docs/images/dashboard/dashboard-overview.jpg",
-  "featureList": ["EPUB, PDF, MOBI, AZW3, FB2 and comic (CBZ, CBR, CB7) support", "Audiobooks (M4B, M4A, MP3, Opus)", "In-browser reader with highlights and annotations", "Kobo sync", "KOReader progress sync", "OPDS catalogue", "Komga-compatible API for comic apps", "Automatic metadata from Google Books, Open Library, Amazon and Goodreads", "Rule-based Magic Shelves", "Multiple users with OIDC single sign-on", "BookDrop watched-folder import", "Send to Kindle and email", "Docker or native Linux install"]
+  "featureList": ["EPUB, PDF, MOBI, AZW3, FB2 and comic (CBZ, CBR, CB7) support", "Audiobooks (M4B, M4A, MP3, Opus)", "In-browser reader with highlights and annotations", "Kobo sync", "KOReader progress sync", "OPDS catalogue", "Komga-compatible API for comic apps", "Automatic metadata from Google Books, Open Library, Amazon, Goodreads, Hardcover, Audible, ComicVine and Smashwords", "Rule-based Magic Shelves", "Server-side paging for libraries of tens of thousands of books", "Multiple users with OIDC single sign-on", "BookDrop watched-folder import", "Send to Kindle and email", "Docker or native Linux install"]
 }
 </script>
 <style>
@@ -108,8 +108,9 @@ footer { border-top: 1px solid var(--border); margin-top: 32px; padding: 24px 0 
     <div class="card"><h3>Every format in one place</h3><p>EPUB, PDF, MOBI, AZW3, FB2, comics (CBZ, CBR, CB7) and audiobooks (M4B, M4A, MP3, Opus), in libraries that can live on local disks or a NAS share.</p></div>
     <div class="card"><h3>Read in the browser</h3><p>A built-in reader for books, comics, PDFs and audiobooks, with highlights, notes, bookmarks and reading progress.</p></div>
     <div class="card"><h3>Sync your devices</h3><p>Kobo sync, KOReader progress sync, an OPDS catalogue for reading apps, and a Komga-compatible API for comic readers.</p></div>
-    <div class="card"><h3>Automatic metadata</h3><p>Covers, descriptions, series and ratings from Google Books, Open Library, Amazon, Goodreads and more, all editable.</p></div>
-    <div class="card"><h3>Shelves that sort themselves</h3><p>Custom shelves, rule-based Magic Shelves, series and author pages, filters and full-text search.</p></div>
+    <div class="card"><h3>Automatic metadata</h3><p>Covers, descriptions, series and ratings from Google Books, Open Library, Amazon, Goodreads, Hardcover, Audible, ComicVine, Smashwords and more, all editable. A Metadata Score shows which books still need work.</p></div>
+    <div class="card"><h3>Shelves that sort themselves</h3><p>Custom shelves, rule-based Magic Shelves, series and author pages, filters, and search by title, author, series or ISBN. The reader searches inside a book.</p></div>
+    <div class="card"><h3>Built for big libraries</h3><p>The library loads a page at a time, with filters, sorting and search done on the server, so it stays quick with tens of thousands of books. In a test with close to 60,000 books, browsing ran within a 512 MB Java heap.</p></div>
     <div class="card"><h3>For the whole household</h3><p>Separate shelves, progress and preferences per user, library access controls and content restrictions, with local accounts or OIDC single sign-on.</p></div>
     <div class="card"><h3>Hands-off importing</h3><p>BookDrop watches a folder, identifies new files, fetches their metadata and queues them for import.</p></div>
     <div class="card"><h3>Share and send</h3><p>Send any book to a Kindle or an email address in one click.</p></div>
@@ -136,6 +137,8 @@ cd trove
     <dd>Trove covers the same ground: a self-hosted web library and reader for ebooks and comics, with OPDS, device sync and multiple users, and it adds audiobooks and a Komga-compatible API in the same app.</dd>
     <dt>Does it work with Kobo and Kindle?</dt>
     <dd>Kobo e-readers sync directly with Trove, including reading progress. Kindles can receive books by email through Send to Kindle. KOReader devices sync reading progress, and any OPDS app can browse and download books.</dd>
+    <dt>Does it cope with a large library?</dt>
+    <dd>Yes. The web app asks the server for one page of books at a time (100 to 1,000), and filters, sorting, search and "select all" run on the server, so opening the library doesn't download every book. In a test with close to 60,000 books, browsing the library ran within a 512 MB Java heap.</dd>
     <dt>What does it run on?</dt>
     <dd>Any Linux server, NAS or home lab that runs Docker or Podman (a Helm chart is included for Kubernetes), or natively on Ubuntu and Debian with Java 25 and PostgreSQL.</dd>
   </dl>

@@ -9,8 +9,9 @@ Key features:
 - Libraries on local disks or NAS shares (SMB/NFS), with safe writes to network storage
 - Built-in reader for ebooks, comics, PDFs and audiobooks, with highlights, notes and reading progress
 - Kobo sync (books, shelves and two-way reading progress), KOReader progress sync, OPDS catalogue, Komga-compatible API
-- Automatic metadata from Google Books, Open Library, Amazon, Goodreads and more
-- Custom shelves, rule-based Magic Shelves, series and author pages, full-text search
+- Automatic metadata from Google Books, Open Library, Amazon, Goodreads, Hardcover, Audible, ComicVine, Smashwords and more, with a Metadata Score that shows which books still need work
+- Custom shelves, rule-based Magic Shelves, series and author pages, search by title, author, series or ISBN, and search inside a book in the reader
+- Built for big libraries: the library is paged on the server (100 to 1,000 books a page); in a test with close to 60,000 books, browsing ran within a 512 MB Java heap
 - Multiple users, per-user progress and shelves, library access and content restrictions, OIDC single sign-on
 - BookDrop watched-folder import, Send to Kindle and email
 - Moving from BookLore keeps libraries, users, reading progress and paired devices

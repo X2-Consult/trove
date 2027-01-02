@@ -49,7 +49,11 @@ Podman, Helm or a native install on Ubuntu and Debian.
 - **Library housekeeping.** Library folders can't overlap (which imported books twice), books whose file has gone are
   marked **No file** and can be filtered out and cleaned up, and a task fills in missing page counts: exact for PDFs,
   comics and EPUBs with print page numbers, otherwise estimated from word counts measured against your own books.
-- **Lower memory use.** JVM settings that hand unused memory back to the system, plus fixes for leaks during scans and bulk jobs.
+- **Big libraries stay fast.** The web app loads the library a page at a time (100 to 1,000 books), with filters, sorting,
+  search and "select all" done on the server, instead of downloading every book when it opens.
+- **Lower memory use.** The whole-library lists are sent a batch at a time, so the server never holds the whole library in
+  memory: in a test with close to 60,000 books, browsing the library ran within a 512 MB Java heap. JVM settings hand
+  unused memory back to the system, and leaks during scans and bulk jobs are fixed.
 - **Help built into the app.** The original docs site went offline with the abandoned project. Trove's help lives at
   `/docs` in the app itself, rewritten for Trove with current screenshots, so in-app help links keep working.
 
@@ -59,8 +63,8 @@ Podman, Helm or a native install on Ubuntu and Debian.
 
 | | Feature | Description |
 |:---:|:---|:---|
-| 📚 | **Smart Shelves** | Custom and dynamic shelves that organize themselves with rule-based Magic Shelves, filters, and full-text search |
-| 🔍 | **Automatic Metadata** | Covers, descriptions, series, and ratings pulled from Google Books, Open Library, Amazon, GoodReads and more, all editable |
+| 📚 | **Smart Shelves** | Custom and dynamic shelves that organize themselves with rule-based Magic Shelves, filters, and search by title, author, series or ISBN |
+| 🔍 | **Automatic Metadata** | Covers, descriptions, series, and ratings pulled from Google Books, Open Library, Amazon, GoodReads, Hardcover, Audible, ComicVine, Smashwords and more, all editable. A Metadata Score shows which books still need work |
 | 📖 | **Built-in Reader** | Open PDFs, EPUBs, comics and audiobooks right in the browser with annotations, highlights, and reading progress |
 | 🔄 | **Device Sync** | Connect your Kobo, use any OPDS-compatible app, or sync progress with KOReader. Your library follows you everywhere |
 | 👥 | **Multi-User Ready** | Individual shelves, progress, and preferences per user with local or OIDC authentication |
