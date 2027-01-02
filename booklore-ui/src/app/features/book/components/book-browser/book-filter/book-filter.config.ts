@@ -1,4 +1,5 @@
 import {Book, ReadStatus} from '../../../model/book.model';
+import {firstBookFile} from '../../../model/book-files';
 
 // ============================================================================
 // TYPES
@@ -249,7 +250,7 @@ export const FILTER_EXTRACTORS: Readonly<Record<Exclude<FilterType, 'library'>, 
     const year = new Date(date).getFullYear().toString();
     return [{id: year, name: year}];
   },
-  fileSize: (book) => findInRange(book.fileSizeKb, FILE_SIZE_RANGES),
+  fileSize: (book) => findInRange(firstBookFile(book)?.fileSizeKb, FILE_SIZE_RANGES),
   amazonRating: (book) => findInRange(book.metadata?.amazonRating, RATING_RANGES_5),
   goodreadsRating: (book) => findInRange(book.metadata?.goodreadsRating, RATING_RANGES_5),
   hardcoverRating: (book) => findInRange(book.metadata?.hardcoverRating, RATING_RANGES_5),

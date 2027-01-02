@@ -1,5 +1,6 @@
 import {Injectable} from '@angular/core';
 import {Book} from '../../book/model/book.model';
+import {bookFormatFiles, firstBookFile} from '../../book/model/book-files';
 import {GroupRule, Rule, RuleField} from '../component/magic-shelf-component';
 
 @Injectable({providedIn: 'root'})
@@ -71,7 +72,7 @@ export class BookRuleEvaluatorService {
         case 'readStatus':
           return [String(book.readStatus ?? 'UNSET').toLowerCase()];
         case 'fileType':
-          return [String(book['bookType'] ?? '').toLowerCase()];
+          return this.fileTypes(book);
         case 'library':
           return [String(book.libraryId)];
         case 'shelf':
@@ -266,6 +267,11 @@ export class BookRuleEvaluatorService {
     }
   }
 
+  /** As on the server, a book is each of its formats' types, so an EPUB with a PDF is both. */
+  private fileTypes(book: Book): string[] {
+    return bookFormatFiles(book).map(file => String(file.bookType ?? '').toLowerCase()).filter(type => type !== '');
+  }
+
   private extractBookValue(book: Book, field: RuleField): unknown {
     switch (field) {
       case 'library':
@@ -275,9 +281,9 @@ export class BookRuleEvaluatorService {
       case 'readStatus':
         return book.readStatus ?? 'UNSET';
       case 'fileType':
-        return (book['bookType'] as string)?.toLowerCase() ?? null;
+        return this.fileTypes(book);
       case 'fileSize':
-        return book.fileSizeKb;
+        return firstBookFile(book)?.fileSizeKb;
       case 'metadataScore':
         return book.metadataMatchScore;
       case 'personalRating':

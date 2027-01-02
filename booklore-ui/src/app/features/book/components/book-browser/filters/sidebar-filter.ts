@@ -4,6 +4,7 @@ import {BookFilter} from './BookFilter';
 import {BookState} from '../../../model/state/book-state.model';
 import {extractBookFormats, fileSizeRanges, matchScoreRanges, pageCountRanges, ratingRanges} from '../book-filter/book-filter.config';
 import {Book, ReadStatus} from '../../../model/book.model';
+import {firstBookFile} from '../../../model/book-files';
 import {BookFilterMode} from '../../../../settings/user-management/user.service';
 
 export function isRatingInRange(rating: number | undefined | null, rangeId: string | number): boolean {
@@ -122,7 +123,7 @@ export function doesBookMatchFilter(
         : null;
       return bookYear ? filterValues.some(val => yearMatches(val, bookYear)) : false;
     case 'fileSize':
-      return filterValues.some(range => isFileSizeInRange(book.fileSizeKb, range as string | number));
+      return filterValues.some(range => isFileSizeInRange(firstBookFile(book)?.fileSizeKb, range as string | number));
     case 'amazonRating':
       return filterValues.some(range => isRatingInRange(book.metadata?.amazonRating, range as string | number));
     case 'goodreadsRating':

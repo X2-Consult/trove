@@ -1,7 +1,7 @@
 import {beforeEach, describe, expect, it} from 'vitest';
 import {TestBed} from '@angular/core/testing';
 import {BookRuleEvaluatorService} from './book-rule-evaluator.service';
-import {Book, ReadStatus} from '../../book/model/book.model';
+import {Book, BookType, ReadStatus} from '../../book/model/book.model';
 import {GroupRule} from '../component/magic-shelf-component';
 
 describe('BookRuleEvaluatorService', () => {
@@ -12,13 +12,15 @@ describe('BookRuleEvaluatorService', () => {
     service = TestBed.inject(BookRuleEvaluatorService);
   });
 
-  const createBook = (overrides: Partial<Book> = {}): Book => ({
+  // A book's type, size and name come on its main file, as the server sends them: never on the book.
+  const createBook = ({bookType = 'EPUB', fileSizeKb, ...overrides}: Partial<Book> = {}): Book => ({
     id: 1,
-    bookType: 'EPUB',
+    primaryFile: {
+      id: 1, bookId: 1, bookType: bookType as BookType, fileName: 'test.epub', filePath: '/path/to/test.epub',
+      fileSizeKb: fileSizeKb as number | undefined
+    },
     libraryId: 1,
     libraryName: 'Test Library',
-    fileName: 'test.epub',
-    filePath: '/path/to/test.epub',
     readStatus: ReadStatus.UNREAD,
     shelves: [],
     metadata: {
@@ -1184,6 +1186,35 @@ describe('BookRuleEvaluatorService', () => {
     it('should handle null rule value as empty list', () => {
       const book = createBook({metadata: {bookId: 1, authors: ['Author']}});
       expect(service.evaluateGroup(book, rule('authors', 'includes_any', null))).toBe(false);
+    });
+  });
+
+  describe('a book\'s files', () => {
+    // An EPUB (file 7, the main file) with a PDF added before it (file 3).
+    const twoFormats = () => createBook({
+      primaryFile: {id: 7, bookId: 1, bookType: 'EPUB', fileSizeKb: 300},
+      alternativeFormats: [{id: 3, bookId: 1, bookType: 'PDF', fileSizeKb: 9000}]
+    });
+    const physical = () => createBook({primaryFile: undefined, isPhysical: true});
+
+    it('matches a file type by any of its formats, as the server does', () => {
+      expect(service.evaluateGroup(twoFormats(), rule('fileType', 'equals', 'pdf'))).toBe(true);
+      expect(service.evaluateGroup(twoFormats(), rule('fileType', 'equals', 'epub'))).toBe(true);
+      expect(service.evaluateGroup(twoFormats(), rule('fileType', 'not_equals', 'pdf'))).toBe(false);
+      expect(service.evaluateGroup(twoFormats(), rule('fileType', 'includes_all', ['epub', 'pdf']))).toBe(true);
+      expect(service.evaluateGroup(twoFormats(), rule('fileType', 'equals', 'mobi'))).toBe(false);
+    });
+
+    it('sizes a book by its first file, as the server does', () => {
+      expect(service.evaluateGroup(twoFormats(), rule('fileSize', 'greater_than', 5000))).toBe(true);
+      expect(service.evaluateGroup(twoFormats(), rule('fileSize', 'less_than', 5000))).toBe(false);
+    });
+
+    it('gives a physical book no file type and no size', () => {
+      expect(service.evaluateGroup(physical(), rule('fileType', 'is_empty', null))).toBe(true);
+      expect(service.evaluateGroup(physical(), rule('fileType', 'equals', 'epub'))).toBe(false);
+      expect(service.evaluateGroup(physical(), rule('fileSize', 'greater_than', 0))).toBe(false);
+      expect(service.evaluateGroup(physical(), rule('fileSize', 'less_than', 1000))).toBe(false);
     });
   });
 

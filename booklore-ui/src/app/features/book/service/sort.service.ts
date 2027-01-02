@@ -1,5 +1,6 @@
 import {Injectable} from '@angular/core';
 import {Book, ReadStatus} from '../model/book.model';
+import {firstBookFile} from '../model/book-files';
 import {SortDirection, SortOption} from "../model/sort.model";
 
 @Injectable({
@@ -91,9 +92,10 @@ export class SortService {
     locked: (book) => book.metadata?.allMetadataLocked ?? false,
     lastReadTime: (book) => book.lastReadTime ? new Date(book.lastReadTime).getTime() : null,
     addedOn: (book) => book.addedOn ? new Date(book.addedOn).getTime() : null,
-    fileSizeKb: (book) => book.fileSizeKb || null,
-    fileName: (book) => book.fileName,
-    filePath: (book) => book.filePath,
+    // By the book's first file, as the server sorts.
+    fileSizeKb: (book) => firstBookFile(book)?.fileSizeKb || null,
+    fileName: (book) => firstBookFile(book)?.fileName,
+    filePath: (book) => firstBookFile(book)?.filePath,
     random: (book) => Math.random(),
     seriesName: (book) => book.metadata?.seriesName?.toLowerCase() || null,
     seriesNumber: (book) => book.metadata?.seriesNumber ?? null,
