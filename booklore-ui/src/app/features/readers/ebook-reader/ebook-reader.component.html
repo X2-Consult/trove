@@ -62,6 +62,7 @@
   @if (showMetadata) {
     <app-reader-book-metadata-dialog
       [book]="book"
+      [file]="openFile"
       (close)="showMetadata = false"
     ></app-reader-book-metadata-dialog>
   }

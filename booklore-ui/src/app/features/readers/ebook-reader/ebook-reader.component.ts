@@ -18,7 +18,7 @@ import {ReaderNoteService} from './features/notes/note.service';
 import {BookService} from '../../book/service/book.service';
 import {BookFileService} from '../../book/service/book-file.service';
 import {ActivatedRoute} from '@angular/router';
-import {Book, BookType} from '../../book/model/book.model';
+import {Book, BookFile, BookType} from '../../book/model/book.model';
 import {ReaderHeaderComponent} from './layout/header/header.component';
 import {ReaderSidebarComponent} from './layout/sidebar/sidebar.component';
 import {ReaderLeftSidebarComponent} from './layout/panel/panel.component';
@@ -108,6 +108,8 @@ export class EbookReaderComponent implements OnInit, OnDestroy {
   forceNavbarVisible = false;
   headerVisible = false;
   book: Book | null = null;
+  /** The file being read: the main file, or the other format asked for. */
+  openFile: BookFile | null = null;
   sectionFractions: number[] = [];
 
   showSelectionPopup = false;
@@ -242,9 +244,11 @@ export class EbookReaderComponent implements OnInit, OnDestroy {
           // Look for the alternative format file with matching type
           const altFile = book.alternativeFormats?.find(f => f.bookType === this.altBookType);
           bookFileId = altFile?.id;
+          this.openFile = altFile ?? null;
         } else {
           // Use the primary file
           bookFileId = book.primaryFile?.id;
+          this.openFile = book.primaryFile ?? null;
         }
 
         return this.stateService.initializeState(this.bookId, bookFileId!).pipe(

@@ -156,8 +156,10 @@ export class FileMoverComponent implements OnDestroy {
 
   applyPattern(): void {
     this.filePreviews = this.books.map(book => {
-      const fileName = book.fileName ?? '';
-      const fileSubPath = book.fileSubPath ? `${book.fileSubPath.replace(/\/+$/g, '')}/` : '';
+      // The book's main file: the server sends names and folders only on a book's files.
+      const file = book.primaryFile;
+      const fileName = file?.fileName ?? '';
+      const fileSubPath = file?.fileSubPath ? `${file.fileSubPath.replace(/\/+$/g, '')}/` : '';
 
       const relativeOriginalPath = `${fileSubPath}${fileName}`;
 
@@ -250,7 +252,7 @@ export class FileMoverComponent implements OnDestroy {
 
   private updatePreviewPaths(preview: FilePreview, book: Book): void {
     const meta = book.metadata!;
-    const fileName = book.fileName ?? '';
+    const fileName = book.primaryFile?.fileName ?? '';
     const extension = fileName.match(/\.[^.]+$/)?.[0] ?? '';
     const pattern = this.getPatternForLibrary(preview.targetLibraryId);
 

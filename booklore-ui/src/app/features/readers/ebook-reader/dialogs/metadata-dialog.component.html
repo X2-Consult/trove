@@ -169,19 +169,19 @@
             </div>
           }
 
-          @if (book?.fileSizeKb) {
+          @if (openFile?.fileSizeKb) {
             <div class="metadata-group">
               <h3 class="section-title">{{ t('fileInformation') }}</h3>
 
               <div class="metadata-item">
                 <span class="label">{{ t('fileSize') }}</span>
-                <span class="value">{{ formatFileSize(book?.fileSizeKb) }}</span>
+                <span class="value">{{ formatFileSize(openFile?.fileSizeKb) }}</span>
               </div>
 
-              @if (book?.fileName) {
+              @if (openFile?.fileName) {
                 <div class="metadata-item">
                   <span class="label">{{ t('fileName') }}</span>
-                  <span class="value file-name">{{ book?.fileName }}</span>
+                  <span class="value file-name">{{ openFile?.fileName }}</span>
                 </div>
               }
             </div>

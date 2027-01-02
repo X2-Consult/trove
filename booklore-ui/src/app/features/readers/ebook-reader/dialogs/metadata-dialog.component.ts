@@ -2,7 +2,7 @@ import {Component, EventEmitter, inject, Input, Output} from '@angular/core';
 import {CommonModule} from '@angular/common';
 import {TranslocoDirective} from '@jsverse/transloco';
 import {TranslocoService} from '@jsverse/transloco';
-import {Book} from '../../../book/model/book.model';
+import {Book, BookFile} from '../../../book/model/book.model';
 import {UrlHelperService} from '../../../../shared/service/url-helper.service';
 import {formatDescription} from '../../../../shared/util/description-format';
 
@@ -15,10 +15,17 @@ import {formatDescription} from '../../../../shared/util/description-format';
 })
 export class ReaderBookMetadataDialogComponent {
   @Input() book: Book | null = null;
+  /** The file the reader has open, which may be one of the book's other formats. */
+  @Input() file: BookFile | null = null;
   @Output() close = new EventEmitter<void>();
 
   private urlHelperService = inject(UrlHelperService);
   private readonly t = inject(TranslocoService);
+
+  /** Sizes and names are only on a book's files: the open one, else its main file. */
+  get openFile(): BookFile | undefined {
+    return this.file ?? this.book?.primaryFile ?? undefined;
+  }
 
   get metadata() {
     return this.book?.metadata;
