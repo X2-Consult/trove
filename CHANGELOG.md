@@ -5,6 +5,138 @@ the git commit history (which is the authoritative record of *exactly* what
 changed, line by line — see `git log`). This file tracks the *why* and the
 bigger picture, updated as we go.
 
+## v1.1.0 — 2027-01-02 — The library a page at a time
+
+The web app no longer downloads the whole library to show one screen of it,
+the server needs a fraction of the memory it did for a large library, and the
+November sign-in fixes get their follow-ups.
+
+### Before you upgrade
+- **Back up your database.** A database migration (V20) runs by itself on
+  the first start. It adds a sort name for authors, a natural-sort collation
+  and a search index. If Postgres can't create the collation (no ICU) or the
+  `pg_trgm` extension, that part is skipped. Everything still works, with
+  plainer sorting or slower search.
+- **Remote (forward-auth) login now trusts only the same machine by
+  default.** If your proxy runs in another container or on another machine,
+  set `REMOTE_AUTH_TRUSTED_PROXIES` to its address (IP addresses or CIDR
+  ranges, no hostnames). Otherwise remote logins are refused, and the log
+  says which address to add. See
+  [Forward auth with a proxy](https://github.com/X2-Consult/trove/blob/master/docs/forward-auth-with-proxy.md).
+- **OIDC:** some accounts re-link only when their email in Trove matches an
+  email the provider has verified. That covers accounts OIDC created before
+  subjects were stored, and accounts tied to a provider that's no longer
+  configured.
+
+### Added
+- **The library loads a page at a time.** These screens now fetch only what
+  they show from the server:
+  - the book browser;
+  - series and authors;
+  - the metadata manager and bulk actions;
+  - Library Stats and Reading Stats.
+
+  Filters, search, sorting and series collapse all run on the server.
+  "Select all" selects every matching book across pages. Page sizes are 100,
+  250, 500 or 1,000 (default 100), shown as continuous scroll or numbered
+  pages. Only the cards near the screen are drawn, so a page of 1,000 opens
+  about as fast as one of 100. An admin can go back to the old full list
+  under **Settings → Global Preferences → Load the Library a Page at a
+  Time**.
+- **Find the books whose metadata needs work.** On Library Stats, click a
+  band of the Metadata Score chart, or its name in the legend, to open the
+  books in it. A new **Metadata Score** sort puts the weakest metadata
+  first. Add it to your sort menu under **Settings → View Preferences →
+  Visible Sort Fields**.
+- Filter lists can be searched, published year filters as a range, and the
+  file size filter gains 100–250 MB and 2–5 GB.
+
+### Changed
+- **Far less server memory for a large library.** The full book list and
+  the stats list are sent a batch at a time, and the Komga API reads a page
+  at a time. Before, the whole library was held in memory at once. In a test
+  with 58,630 books, peak memory fell from about 4.2 GB to 1.2 GB, and the
+  load ran within a 512 MB heap. If you gave Java a large heap for a big
+  library, you may be able to lower it.
+- Book lists load comic metadata in one lookup, not one query per book.
+- Metadata Score bands on Library Stats now run up to, but not including,
+  the next band. Before, a fractional score such as 69.5 fell between two
+  bands and wasn't counted. The bands now match the book browser's match
+  score filter, so the Poor/Very Poor split moves from 25 to 30.
+- The metadata manager's button, page and actions all need **Access Bulk
+  Metadata Editor** (or admin). Before, the button, the page and its merges
+  and deletes each checked a different permission.
+
+### Fixed
+- **Magic shelves** over OPDS and Kobo, and in the paged library:
+  - File type and file size rules work. They were dropped, so the shelf
+    showed the whole library.
+  - Rules on empty values and shelves no longer fail on Postgres.
+  - Another user's reading progress no longer hides a book.
+  - "Fully read" needs every book in the series read.
+  - A rule that can't be applied matches nothing instead of everything.
+- Opening a permission-checked page directly, reloading it, or opening it
+  in a new tab no longer sends you to the dashboard. This covers the
+  metadata manager, the stats pages, Bookdrop and library management.
+- **Book files:** these showed nothing, or sorted and filtered as if every
+  book were empty:
+  - Library Stats' Library Size (it showed 0 KB);
+  - the table view's File Size column;
+  - the file name, path and size sorts;
+  - the file size filter;
+  - the reader's file details;
+  - the file mover's preview.
+
+  They now read the book's files. Library Size adds up each book's main
+  file.
+- Komga API: an admin's series list for a single library came back empty on
+  Postgres.
+
+### Security
+Follow-ups to the sign-in fixes of 2026-11-30, which CHANGELOG.md describes
+in full:
+- **Two more ways to take over an account through OIDC are closed.** A
+  verified email now only vouches for the exact address it came with, so an
+  admin-mapped claim such as `mail` isn't taken as verified. A matching
+  subject now has to come from the configured provider.
+- **Remote login no longer trusts every private network** (see *Before you
+  upgrade*). On Docker, those ranges include the bridge gateway, which is
+  where connections through a published port arrive from.
+- **Login rate limits can't be bypassed any more:**
+  - Parallel guesses can't slip through: each attempt is counted before the
+    password is checked.
+  - The owner's own sign-ins no longer reset the count for other people's
+    guesses.
+  - A device stuck on an old password counts once, so it no longer blocks
+    everyone behind the same router.
+  - Huge usernames can't fill memory.
+  - Refused attempts are now saved to the audit log.
+- **The web app keeps its access token to Trove.** After a 401 from any
+  other site it used to retry the request with the token attached.
+- **API tokens can't read the server logs or browse the file system.**
+- **Sign-outs that weren't meant to happen:**
+  - Two tabs refreshing at once no longer sign you out.
+  - An admin resetting their own password stays signed in.
+  - A shorter OIDC session duration now holds across refreshes.
+- Open WebSocket connections close when the password changes.
+- Password checks take the same time for accounts OIDC or remote auth
+  created, so timing no longer reveals them.
+- The audit log's GeoIP cache has a size limit.
+
+### For developers
+- **New server APIs**, following Grimmory's browse API:
+  - `GET /api/v1/books/page`, `/books/facets`, `/books/ids`,
+    `/books/counts` and `/books/stats-list`;
+  - `GET /api/v1/series/page` and `/series/books`;
+  - `GET /api/v1/authors/stats`;
+  - `POST /api/v1/books/existing-isbns`;
+  - the metadata manager's `values` and `book-count`.
+- CI starts each image on an empty database before pushing it. The image
+  must answer its health check with the right version, serve the web app
+  and run as user 1000.
+- Release notes now come from this changelog: the pipeline publishes the
+  section headed with the release's tag.
+
 ## 2026-11-30 — Sign-in security fixes
 
 ### Security

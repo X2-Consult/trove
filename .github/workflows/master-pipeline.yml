@@ -373,11 +373,16 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
 
+      # release-drafter lists merged pull requests, and this repo commits straight to develop, so its
+      # notes only ever said "No changes". The notes are the release's section of CHANGELOG.md, or
+      # the commits since the last release where there isn't one.
       - name: Publish GitHub Release
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: |
-          gh release edit ${{ env.new_tag }} --draft=false --latest
+          scripts/release-notes.sh "${{ env.new_tag }}" > "$RUNNER_TEMP/release-notes.md"
+          cat "$RUNNER_TEMP/release-notes.md"
+          gh release edit ${{ env.new_tag }} --notes-file "$RUNNER_TEMP/release-notes.md" --draft=false --latest
 
   tmas-image-scan:
     name: TMAS Image Scan (${{ matrix.platform }})
