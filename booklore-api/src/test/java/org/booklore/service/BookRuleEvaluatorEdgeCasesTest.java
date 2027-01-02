@@ -893,7 +893,8 @@ class BookRuleEvaluatorEdgeCasesTest {
         @Test
         void thisPeriod_defaultsToYear() {
             BookEntity recent = createBook("Recent");
-            recent.setAddedOn(Instant.now().minusSeconds(86400));
+            // Now, not a day ago: on 1 January that is last year.
+            recent.setAddedOn(Instant.now());
             em.merge(recent);
             em.flush();
             em.clear();

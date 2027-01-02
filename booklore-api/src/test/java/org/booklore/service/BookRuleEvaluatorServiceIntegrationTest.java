@@ -244,7 +244,8 @@ class BookRuleEvaluatorServiceIntegrationTest {
         @Test
         void thisPeriod_year_matchesThisYearBook() {
             BookEntity thisYear = createBook("This Year Book");
-            thisYear.setAddedOn(Instant.now().minus(10, ChronoUnit.DAYS));
+            // Now, not 10 days ago: early in January that is last year.
+            thisYear.setAddedOn(Instant.now());
             em.merge(thisYear);
 
             BookEntity lastYear = createBook("Last Year Book");
@@ -624,7 +625,8 @@ class BookRuleEvaluatorServiceIntegrationTest {
         @Test
         void thisPeriod_month_matchesThisMonthBook() {
             BookEntity thisMonth = createBook("This Month Book");
-            thisMonth.setAddedOn(Instant.now().minus(1, ChronoUnit.HOURS));
+            // Now, not an hour ago: in a month's first hour that is last month.
+            thisMonth.setAddedOn(Instant.now());
             em.merge(thisMonth);
 
             BookEntity notThisMonth = createBook("Not This Month Book");
@@ -1466,7 +1468,8 @@ class BookRuleEvaluatorServiceIntegrationTest {
         @Test
         void thisPeriod_publishedDate_matchesThisYearBook() {
             BookEntity recentBook = createBook("This Year Published");
-            recentBook.getMetadata().setPublishedDate(LocalDate.now().minusDays(10));
+            // Today, not 10 days ago: early in January that is last year.
+            recentBook.getMetadata().setPublishedDate(LocalDate.now());
             em.merge(recentBook.getMetadata());
 
             BookEntity oldBook = createBook("Two Years Ago Published");

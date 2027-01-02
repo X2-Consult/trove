@@ -1420,7 +1420,8 @@ class BookRuleEvaluatorFieldCoverageTest {
         void thisPeriod_year_matchesThisYearFinished() {
             BookEntity thisYear = createBook("Recently Finished");
             UserBookProgressEntity p1 = createProgress(thisYear, ReadStatus.READ);
-            p1.setDateFinished(Instant.now().minus(10, java.time.temporal.ChronoUnit.DAYS));
+            // Now, not 10 days ago: early in January that is last year.
+            p1.setDateFinished(Instant.now());
             em.merge(p1);
 
             BookEntity lastYear = createBook("Finished Last Year");
