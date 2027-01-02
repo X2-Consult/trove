@@ -54,9 +54,9 @@ domain would fix this: set `SITE_URL` in the workflow and add a `CNAME`.
   2. Choose **HTML tag** for verification and give Claude the `content="..."` value (it isn't secret).
      Claude adds the tag to `site/index.html`, then it's promoted to `master` so the site republishes.
   3. Back in Search Console, click **Verify**, then **Sitemaps**, and submit `sitemap.xml`.
-- [ ] **Bing Webmaster Tools** (optional, for Bing's search reports; IndexNow already gets pages
-      indexed): at https://www.bing.com/webmasters, sign in and choose **Import from Google Search
-      Console** once Google is verified.
+- [x] **Bing Webmaster Tools**: imported from Google Search Console, 2 Jan 2027. It's for Bing's search
+      reports; IndexNow already gets the pages indexed. (At https://www.bing.com/webmasters, choose
+      **Import from Google Search Console**.)
 - [ ] **Listings on other sites.** AI assistants lean heavily on what other sites say about a project,
       so these matter as much as the site itself:
   - [ ] awesome-selfhosted (https://github.com/awesome-selfhosted/awesome-selfhosted-data), under the
