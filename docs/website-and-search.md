@@ -46,7 +46,9 @@ domain would fix this: set `SITE_URL` in the workflow and add a `CNAME`.
 
 - [x] **GitHub topic fix:** in the repo's About box, replace `self-hosted-runner` with `self-hosted`.
       The former is about GitHub Actions runners.
-- [ ] **Google Search Console** (needed for Google Search, Gemini and Google's AI answers):
+- [x] **Google Search Console** (needed for Google Search, Gemini and Google's AI answers): verified
+      with an HTML tag in `site/index.html` and `sitemap.xml` submitted, 2 Jan 2027 (v1.1.1). Keep the
+      tag: removing it unverifies the site. The steps, for reference:
   1. At https://search.google.com/search-console, choose **Add property**, then **URL prefix**, and
      enter `https://x2-consult.github.io/trove/`.
   2. Choose **HTML tag** for verification and give Claude the `content="..."` value (it isn't secret).
