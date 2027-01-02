@@ -5,6 +5,24 @@ the git commit history (which is the authoritative record of *exactly* what
 changed, line by line — see `git log`). This file tracks the *why* and the
 bigger picture, updated as we go.
 
+## v1.1.1 — 2027-01-02 — Patched build tools and an updated website
+
+A small release. Nothing changes in how Trove works, and there are no database changes, so upgrading is
+the usual deploy.
+
+### Security
+- **Patched packages in the web app's build tools.** npm reported 39 vulnerable packages, the ones behind
+  the repository's Dependabot alerts: tar, glob, minimatch, semver, js-yaml, and beasties with the HTML
+  and CSS parsers it uses. They're in the tools that build, test and lint the web app; only js-yaml was a
+  production dependency, and none of them end up in the browser. All are on patched versions now, and
+  npm audit reports none.
+
+### Changed
+- **The website and README describe v1.1.0:** big libraries, the extra metadata sources and the
+  Metadata Score. "Full-text search" was reworded: the library search covers titles, authors, series
+  and ISBNs, and the reader searches inside a book.
+- The website can now be verified in Google Search Console.
+
 ## v1.1.0 — 2027-01-02 — The library a page at a time
 
 The web app no longer downloads the whole library to show one screen of it,
