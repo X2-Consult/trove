@@ -10,7 +10,7 @@ export class PageTitleService {
 
     setBookPageTitle(book: Book) {
         const title = [
-            `${book.libraryName}/${book.metadata?.title || book.fileName}`,
+            `${book.libraryName}/${book.metadata?.title || book.primaryFile?.fileName}`,
             book.metadata?.seriesName ? `(${book.metadata.seriesName} series)` : false,
             book.metadata?.authors?.length ? `- by ${new Intl.ListFormat('en').format(book.metadata?.authors)}` : false,
             `(${book.primaryFile?.bookType})`

@@ -65,7 +65,7 @@ export class CbxSidebarService {
 
     this._bookInfo.next({
       id: book.id,
-      title: book.metadata?.title || book.fileName || this.t.translate('readerCbx.sidebar.untitled'),
+      title: book.metadata?.title || book.primaryFile?.fileName || this.t.translate('readerCbx.sidebar.untitled'),
       authors: (book.metadata?.authors || []).join(', '),
       coverUrl: this.urlHelper.getThumbnailUrl(book.id, book.metadata?.coverUpdatedOn)
     });

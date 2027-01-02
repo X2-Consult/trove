@@ -160,7 +160,7 @@ export class CbxFooterComponent implements OnInit, OnDestroy {
     if (book.metadata?.seriesNumber) {
       parts.push(`#${book.metadata.seriesNumber}`);
     }
-    const title = book.metadata?.title || book.fileName;
+    const title = book.metadata?.title || book.primaryFile?.fileName;
     if (title) {
       parts.push(title);
     }

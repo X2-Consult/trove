@@ -276,7 +276,7 @@ export class RatingTasteChartComponent implements OnInit, OnDestroy {
       // Normalize personal rating from 1-10 to 1-5 scale for comparison
       const personalRatingNormalized = personalRating / 2;
       const externalRating = this.getExternalRating(book);
-      const bookTitle = book.metadata?.title || book.fileName || 'Unknown';
+      const bookTitle = book.metadata?.title || book.primaryFile?.fileName || 'Unknown';
 
       // Use normalized rating (3 is midpoint on 1-5 scale) for quadrant calculation
       let quadrant: string;

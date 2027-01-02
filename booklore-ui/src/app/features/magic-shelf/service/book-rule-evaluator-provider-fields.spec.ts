@@ -13,8 +13,8 @@ describe('BookRuleEvaluatorService - provider ratings and box sets', () => {
   });
 
   const book = (metadata: Partial<BookMetadata>): Book => ({
-    id: 1, bookType: 'EPUB', libraryId: 1, libraryName: 'Test Library', fileName: 'test.epub',
-    filePath: '/path/to/test.epub', readStatus: ReadStatus.UNREAD, shelves: [],
+    id: 1, libraryId: 1, libraryName: 'Test Library', readStatus: ReadStatus.UNREAD, shelves: [],
+    primaryFile: {id: 1, bookId: 1, bookType: 'EPUB', fileName: 'test.epub', filePath: '/path/to/test.epub'},
     metadata: {bookId: 1, title: 'Test Book', ...metadata}
   });
 

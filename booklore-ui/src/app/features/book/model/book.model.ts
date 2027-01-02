@@ -31,7 +31,11 @@ export interface AdditionalFile extends BookFile {
   description?: string;
 }
 
-export interface Book extends FileInfo {
+/**
+ * A book as the server sends it. File names, paths, sizes and types are only on its files
+ * (primaryFile, alternativeFormats, supplementaryFiles), never on the book: see book-files.ts.
+ */
+export interface Book {
   id: number;
   primaryFile?: BookFile;
   libraryId: number;

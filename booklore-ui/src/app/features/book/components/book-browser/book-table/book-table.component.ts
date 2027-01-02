@@ -242,7 +242,7 @@ export class BookTableComponent implements OnInit, OnDestroy, OnChanges {
         return [
           {
             url: this.urlHelper.getBookUrl(book),
-            anchor: metadata.title ?? book.fileName
+            anchor: metadata.title ?? book.primaryFile?.fileName
           }
         ];
 

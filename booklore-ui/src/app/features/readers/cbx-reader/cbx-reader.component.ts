@@ -230,7 +230,7 @@ export class CbxReaderComponent implements OnInit, OnDestroy {
 
           this.pageTitle.setBookPageTitle(book);
 
-          const title = book.metadata?.title || book.fileName;
+          const title = book.metadata?.title || book.primaryFile?.fileName;
           this.headerService.initialize(this.bookId, title, this.destroy$);
           this.sidebarService.initialize(this.bookId, book, this.destroy$, this.altBookType);
 
@@ -1251,7 +1251,7 @@ export class CbxReaderComponent implements OnInit, OnDestroy {
     if (book.metadata?.seriesNumber) {
       parts.push(`#${book.metadata.seriesNumber}`);
     }
-    const title = book.metadata?.title || book.fileName;
+    const title = book.metadata?.title || book.primaryFile?.fileName;
     if (title) {
       parts.push(title);
     }

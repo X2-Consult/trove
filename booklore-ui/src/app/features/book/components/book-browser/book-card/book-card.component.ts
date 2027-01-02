@@ -712,7 +712,7 @@ export class BookCardComponent implements OnInit, OnChanges, OnDestroy {
     const items: MenuItem[] = [];
 
     items.push({
-      label: `${this.book.fileName || 'Book File'}`,
+      label: `${this.book.primaryFile?.fileName || 'Book File'}`,
       icon: 'pi pi-file',
       command: () => {
         this.bookFileService.downloadFile(this.book);

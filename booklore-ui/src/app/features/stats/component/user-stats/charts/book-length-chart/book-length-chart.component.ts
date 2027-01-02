@@ -180,7 +180,7 @@ export class BookLengthChartComponent implements OnInit, OnDestroy {
       grouped.get(statusKey)!.points.push({
         x: book.metadata!.pageCount!,
         y: book.personalRating!,
-        bookTitle: book.metadata?.title || book.fileName || 'Unknown',
+        bookTitle: book.metadata?.title || book.primaryFile?.fileName || 'Unknown',
         readStatus: statusLabel
       });
     }

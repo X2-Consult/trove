@@ -14,11 +14,9 @@ describe('BookRuleEvaluatorService - metadataPresence', () => {
 
   const createBook = (overrides: Partial<Book> = {}): Book => ({
     id: 1,
-    bookType: 'EPUB',
+    primaryFile: {id: 1, bookId: 1, bookType: 'EPUB', fileName: 'test.epub', filePath: '/path/to/test.epub'},
     libraryId: 1,
     libraryName: 'Test Library',
-    fileName: 'test.epub',
-    filePath: '/path/to/test.epub',
     readStatus: ReadStatus.UNREAD,
     shelves: [],
     metadata: {

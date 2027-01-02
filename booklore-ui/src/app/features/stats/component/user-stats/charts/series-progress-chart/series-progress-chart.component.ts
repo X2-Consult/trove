@@ -386,13 +386,13 @@ export class SeriesProgressChartComponent implements OnInit, OnDestroy {
           case ReadStatus.PARTIALLY_READ:
             booksPartiallyRead++;
             if (!nextUnread) {
-              nextUnread = book.metadata?.title || book.fileName || null;
+              nextUnread = book.metadata?.title || book.primaryFile?.fileName || null;
             }
             break;
           case ReadStatus.PAUSED:
             booksPaused++;
             if (!nextUnread) {
-              nextUnread = book.metadata?.title || book.fileName || null;
+              nextUnread = book.metadata?.title || book.primaryFile?.fileName || null;
             }
             break;
           case ReadStatus.ABANDONED:
@@ -406,7 +406,7 @@ export class SeriesProgressChartComponent implements OnInit, OnDestroy {
           default:
             booksUnread++;
             if (!nextUnread) {
-              nextUnread = book.metadata?.title || book.fileName || null;
+              nextUnread = book.metadata?.title || book.primaryFile?.fileName || null;
             }
             break;
         }
